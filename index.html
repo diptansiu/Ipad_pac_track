@@ -1,0 +1,1631 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+    <meta name="description" content="Lightweight PWA network monitoring tool with real-time latency, packet loss, and speed test tracking.">
+    <meta property="og:title" content="AOD Network Tracker">
+    <meta property="og:description" content="Lightweight PWA network monitoring tool with real-time latency, packet loss, and speed test tracking.">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="theme-color" content="#0d0d0f">
+    <link rel="manifest" href="/manifest.json">
+    <link rel="icon" href="/icon.svg" type="image/svg+xml">
+    <title>AOD Network Tracker</title>
+    <style>
+        :root {
+            --bg: #0d0d0f;
+            --bg2: #141416;
+            --glass: rgba(28, 28, 30, 0.72);
+            --border: rgba(255, 255, 255, 0.09);
+            --border-strong: rgba(255, 255, 255, 0.16);
+            --blue: #0A84FF;
+            --green: #30D158;
+            --amber: #FF9F0A;
+            --red: #FF453A;
+            --text: #ffffff;
+            --text2: #98989D;
+            --radius: 20px;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        html, body { height: 100%; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background: radial-gradient(circle at 15% 0%, rgba(10, 132, 255, 0.08), transparent 45%),
+                        radial-gradient(circle at 85% 100%, rgba(48, 209, 88, 0.06), transparent 45%),
+                        var(--bg);
+            color: var(--text);
+            font-size: 14px;
+            overflow: hidden;
+        }
+        .loading {
+            position: fixed;
+            inset: 0;
+            background: var(--bg);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 10000;
+            transition: opacity 0.35s ease;
+        }
+        .loading.hidden { opacity: 0; pointer-events: none; }
+        .logo {
+            width: 58px;
+            height: 58px;
+            border-radius: 16px;
+            background: linear-gradient(135deg, var(--blue), var(--green));
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 14px;
+        }
+        .logo svg { width: 28px; height: 28px; color: #fff; }
+        .loading h1 { font-size: 16px; font-weight: 600; margin-bottom: 4px; }
+        .loading p { font-size: 12px; color: var(--text2); }
+
+        .app {
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            height: 100dvh;
+            opacity: 0;
+            transition: opacity 0.35s ease;
+        }
+        .app.ready { opacity: 1; }
+
+        .header {
+            height: 54px;
+            background: var(--glass);
+            backdrop-filter: blur(40px);
+            -webkit-backdrop-filter: blur(40px);
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 16px;
+            flex-shrink: 0;
+            gap: 12px;
+        }
+        .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+        .dots { display: flex; gap: 6px; flex-shrink: 0; }
+        .dot { width: 10px; height: 10px; border-radius: 50%; }
+        .dot:nth-child(1) { background: rgba(255, 95, 87, 0.85); }
+        .dot:nth-child(2) { background: rgba(255, 189, 46, 0.85); }
+        .dot:nth-child(3) { background: rgba(39, 201, 63, 0.85); }
+        .brand-title { font-size: 13px; font-weight: 600; color: var(--text); white-space: nowrap; }
+
+        .status {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+            padding: 5px 12px;
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+        }
+        .status-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: var(--text2);
+            transition: background 0.2s, box-shadow 0.2s;
+        }
+        .status-dot.ready { background: var(--blue); box-shadow: 0 0 8px rgba(10, 132, 255, 0.7); }
+        .status-dot.online { background: var(--green); box-shadow: 0 0 8px rgba(48, 209, 88, 0.8); animation: pulse 1.8s infinite; }
+        .status-dot.degraded { background: var(--amber); box-shadow: 0 0 8px rgba(255, 159, 10, 0.8); }
+        .status-dot.offline { background: var(--red); box-shadow: 0 0 8px rgba(255, 69, 58, 0.8); }
+        .status-text { font-size: 12px; font-weight: 600; color: var(--text2); }
+        .status-text.ready { color: var(--blue); }
+        .status-text.online { color: var(--green); }
+        .status-text.degraded { color: var(--amber); }
+        .status-text.offline { color: var(--red); }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.45; }
+        }
+
+        .header-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+        .export-btn {
+            height: 32px;
+            padding: 0 13px;
+            background: linear-gradient(135deg, var(--green), #248A3D);
+            border: none;
+            border-radius: 10px;
+            font-size: 12px;
+            font-weight: 600;
+            color: #fff;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            transition: opacity 0.15s, transform 0.1s;
+        }
+        .export-btn:hover { opacity: 0.92; }
+        .export-btn:active { transform: scale(0.97); }
+        .export-btn svg { width: 14px; height: 14px; }
+
+        .controls {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 10px 14px;
+            background: var(--glass);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            margin: 12px 16px;
+            flex-wrap: wrap;
+            flex-shrink: 0;
+        }
+        .btn {
+            height: 34px;
+            padding: 0 14px;
+            border-radius: 10px;
+            border: none;
+            font-size: 12.5px;
+            font-weight: 600;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            transition: opacity 0.15s, transform 0.1s;
+        }
+        .btn:active:not(:disabled) { transform: scale(0.97); }
+        .btn svg { width: 14px; height: 14px; }
+        .btn.start { background: var(--blue); color: #fff; }
+        .btn.stop { background: var(--red); color: #fff; }
+        .btn.secondary {
+            background: rgba(255, 255, 255, 0.07);
+            color: var(--text);
+            border: 1px solid var(--border);
+        }
+        .btn:disabled { opacity: 0.42; cursor: not-allowed; }
+
+        .divider { width: 1px; height: 22px; background: var(--border); margin: 0 2px; }
+        .field { display: flex; align-items: center; gap: 6px; }
+        .field label { font-size: 11.5px; color: var(--text2); white-space: nowrap; }
+
+        .input, .select, .endpoint {
+            height: 32px;
+            padding: 0 10px;
+            background: rgba(20, 20, 22, 0.85);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            font-size: 12px;
+            color: var(--text);
+            outline: none;
+            transition: border-color 0.15s;
+        }
+        .input:focus, .select:focus, .endpoint:focus { border-color: var(--blue); }
+        .input.invalid, .endpoint.invalid { border-color: var(--red); }
+        .input { width: 64px; text-align: center; font-variant-numeric: tabular-nums; }
+        .select { min-width: 170px; cursor: pointer; }
+        .endpoint { flex: 1; min-width: 190px; max-width: 280px; }
+        .endpoint.hidden { display: none; }
+
+        .control-error {
+            width: 100%;
+            font-size: 11.5px;
+            color: var(--red);
+            padding-left: 2px;
+            display: none;
+        }
+        .control-error.visible { display: block; }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            grid-template-rows: repeat(2, minmax(0, 1fr));
+            gap: 12px;
+            padding: 0 16px 14px;
+            flex: 1;
+            min-height: 0;
+        }
+        .card {
+            background: var(--glass);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 15px;
+            display: flex;
+            flex-direction: column;
+            min-height: 0;
+            overflow: hidden;
+        }
+        .card-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            margin-bottom: 8px;
+        }
+        .card-title {
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--text2);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .card-title svg { width: 14px; height: 14px; flex-shrink: 0; }
+        .card-badge {
+            font-size: 10.5px;
+            color: var(--text2);
+            padding: 2px 8px;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid var(--border);
+            border-radius: 999px;
+            white-space: nowrap;
+        }
+
+        .card-value {
+            font-size: 34px;
+            font-weight: 700;
+            line-height: 1.1;
+            font-variant-numeric: tabular-nums;
+            letter-spacing: -0.02em;
+            margin-bottom: 6px;
+        }
+        .card-value .unit {
+            font-size: 14px;
+            font-weight: 500;
+            color: var(--text2);
+            margin-left: 4px;
+        }
+        .card-value.good { color: var(--green); }
+        .card-value.warn { color: var(--amber); }
+        .card-value.bad { color: var(--red); }
+
+        .sparkline-wrap {
+            flex: 1;
+            min-height: 46px;
+            max-height: 90px;
+            background: rgba(0, 0, 0, 0.22);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            margin: 4px 0 10px;
+            overflow: hidden;
+            position: relative;
+        }
+        .sparkline-wrap svg { width: 100%; height: 100%; display: block; }
+        .sparkline-empty {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 11px;
+            color: var(--text2);
+        }
+
+        .card-stats {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+            margin-top: auto;
+            padding-top: 8px;
+            border-top: 1px solid var(--border);
+        }
+        .stat { display: flex; flex-direction: column; gap: 2px; }
+        .stat-label { font-size: 10px; color: var(--text2); text-transform: uppercase; letter-spacing: 0.04em; }
+        .stat-value { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+        .stat-value.bad { color: var(--red); }
+        .stat-value.good { color: var(--green); }
+
+        .loss-bar-track, .progress-track {
+            width: 100%;
+            height: 6px;
+            background: rgba(255, 255, 255, 0.07);
+            border-radius: 999px;
+            overflow: hidden;
+            margin: 8px 0 12px;
+        }
+        .loss-bar-fill, .progress-fill {
+            height: 100%;
+            width: 0%;
+            border-radius: 999px;
+            background: var(--green);
+            transition: width 0.2s ease, background 0.2s ease;
+        }
+        .progress-fill { background: linear-gradient(90deg, var(--blue), var(--green)); }
+        .loss-caption { font-size: 11.5px; color: var(--text2); margin-bottom: 6px; }
+
+        .speed-controls {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-top: 8px;
+        }
+        .size-select {
+            height: 34px;
+            padding: 0 8px;
+            background: rgba(20, 20, 22, 0.85);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            font-size: 12px;
+            color: var(--text);
+            cursor: pointer;
+            outline: none;
+        }
+        .run-btn {
+            flex: 1;
+            height: 34px;
+            background: var(--blue);
+            border: none;
+            border-radius: 8px;
+            font-size: 12.5px;
+            font-weight: 600;
+            color: #fff;
+            cursor: pointer;
+            transition: opacity 0.15s, background 0.15s;
+        }
+        .run-btn.cancel { background: var(--red); }
+        .run-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+        .card-meta {
+            margin-top: auto;
+            padding-top: 10px;
+            border-top: 1px solid var(--border);
+            font-size: 11.5px;
+            color: var(--text2);
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+        .meta-row { display: flex; justify-content: space-between; gap: 8px; }
+        .meta-row span:last-child { color: var(--text); font-variant-numeric: tabular-nums; }
+
+        .conn-list {
+            display: flex;
+            flex-direction: column;
+            margin-top: auto;
+            font-size: 12.5px;
+        }
+        .conn-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            padding: 8px 0;
+            border-bottom: 1px solid var(--border);
+        }
+        .conn-row:last-child { border-bottom: none; padding-bottom: 0; }
+        .conn-label { color: var(--text2); font-size: 12px; flex-shrink: 0; }
+        .conn-val {
+            color: var(--text);
+            font-weight: 500;
+            font-variant-numeric: tabular-nums;
+            text-align: right;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .log-actions { display: flex; gap: 6px; }
+        .mini-btn {
+            height: 22px;
+            padding: 0 8px;
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            font-size: 10.5px;
+            color: var(--text2);
+            cursor: pointer;
+        }
+        .mini-btn:hover { color: var(--text); border-color: var(--border-strong); }
+
+        .logs {
+            background: var(--bg2);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 10px;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-size: 11px;
+            overflow-y: auto;
+            flex: 1;
+            min-height: 80px;
+        }
+        .log {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 4px;
+            line-height: 1.4;
+            word-break: break-word;
+        }
+        .log:last-child { margin-bottom: 0; }
+        .log-time { color: var(--text2); flex-shrink: 0; }
+        .log-msg.info { color: var(--blue); }
+        .log-msg.success { color: var(--green); }
+        .log-msg.warn { color: var(--amber); }
+        .log-msg.error { color: var(--red); }
+
+        .footer {
+            height: 30px;
+            background: var(--glass);
+            border-top: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 16px;
+            font-size: 11px;
+            color: var(--text2);
+            flex-shrink: 0;
+        }
+        .footer-dot { color: var(--green); margin-right: 5px; }
+        .footer-dot.offline { color: var(--red); }
+
+        @media (max-width: 960px) {
+            body { overflow-y: auto; }
+            .app { height: auto; min-height: 100dvh; }
+            .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto; overflow: visible; }
+            .card { min-height: 195px; }
+        }
+        @media (max-width: 640px) {
+            .brand-title { display: none; }
+            .grid { grid-template-columns: 1fr; }
+            .divider { display: none; }
+            .endpoint { max-width: none; width: 100%; }
+            .footer-hint { display: none; }
+        }
+    </style>
+</head>
+<body>
+    <div class="loading" id="loading">
+        <div class="logo">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="2" y="2" width="20" height="8" rx="2"/>
+                <rect x="2" y="14" width="20" height="8" rx="2"/>
+                <line x1="6" y1="6" x2="6.01" y2="6"/>
+                <line x1="6" y1="18" x2="6.01" y2="18"/>
+            </svg>
+        </div>
+        <h1>AOD Network Tracker</h1>
+        <p id="loadingText">Initializing diagnostics...</p>
+    </div>
+
+    <div class="app" id="app">
+        <header class="header">
+            <div class="brand">
+                <div class="dots"><div class="dot"></div><div class="dot"></div><div class="dot"></div></div>
+                <span class="brand-title">AOD Network Tracker</span>
+            </div>
+            <div class="status">
+                <div class="status-dot ready" id="statusDot"></div>
+                <span class="status-text ready" id="statusText">Ready</span>
+            </div>
+            <div class="header-actions">
+                <button class="export-btn" id="exportBtn" type="button" title="Export session metrics as CSV">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                        <polyline points="7 10 12 15 17 10"/>
+                        <line x1="12" y1="15" x2="12" y2="3"/>
+                    </svg>
+                    Export CSV
+                </button>
+            </div>
+        </header>
+
+        <section class="controls" aria-label="Monitoring controls">
+            <button class="btn start" id="startBtn" type="button">
+                <svg viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21"/></svg>
+                Start
+            </button>
+            <button class="btn stop" id="stopBtn" type="button" disabled>
+                <svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12"/></svg>
+                Stop
+            </button>
+            <button class="btn secondary" id="resetBtn" type="button">Reset</button>
+            <span class="divider"></span>
+            <div class="field">
+                <label for="interval">Interval</label>
+                <input class="input" id="interval" value="2s" inputmode="decimal" aria-label="Ping interval">
+            </div>
+            <div class="field">
+                <label for="timeout">Timeout</label>
+                <input class="input" id="timeout" value="3s" inputmode="decimal" aria-label="Ping timeout">
+            </div>
+            <div class="field">
+                <label for="targetSelect">Target</label>
+                <select class="select" id="targetSelect" aria-label="Probe target">
+                    <option value="8.8.8.8">8.8.8.8 (Google DNS)</option>
+                    <option value="1.1.1.1">1.1.1.1 (Cloudflare)</option>
+                    <option value="gstatic">gstatic.com (204)</option>
+                    <option value="example.com">example.com</option>
+                    <option value="echo">This Server (Client RTT)</option>
+                    <option value="custom">Custom HTTPS URL...</option>
+                </select>
+            </div>
+            <input class="endpoint hidden" id="endpoint" type="url" placeholder="https://example.com/health" aria-label="Custom endpoint URL">
+            <div class="control-error" id="controlError"></div>
+        </section>
+
+        <main class="grid">
+            <div class="card">
+                <div class="card-header">
+                    <div class="card-title">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <line x1="12" y1="20" x2="12" y2="10"/>
+                            <line x1="18" y1="20" x2="18" y2="4"/>
+                            <line x1="6" y1="20" x2="6" y2="16"/>
+                        </svg>
+                        Latency
+                    </div>
+                    <span class="card-badge" id="latLast">Avg --</span>
+                </div>
+                <div class="card-value" id="latency">--<span class="unit">ms</span></div>
+                <div class="sparkline-wrap">
+                    <svg id="sparkline" viewBox="0 0 240 64" preserveAspectRatio="none" aria-label="Latency history chart"></svg>
+                    <div class="sparkline-empty" id="sparklineEmpty">Press Start to measure RTT</div>
+                </div>
+                <div class="card-stats">
+                    <div class="stat"><span class="stat-label">Min</span><span class="stat-value" id="latMin">--</span></div>
+                    <div class="stat"><span class="stat-label">Max</span><span class="stat-value" id="latMax">--</span></div>
+                    <div class="stat"><span class="stat-label">Jitter</span><span class="stat-value" id="latJit">--</span></div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <div class="card-title">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <rect x="2" y="2" width="20" height="8" rx="2"/>
+                            <rect x="2" y="14" width="20" height="8" rx="2"/>
+                        </svg>
+                        Packet Loss
+                    </div>
+                    <span class="card-badge" id="lossWindow">Total</span>
+                </div>
+                <div class="card-value" id="pktLoss">--<span class="unit">%</span></div>
+                <div class="loss-bar-track"><div class="loss-bar-fill" id="lossBar"></div></div>
+                <div class="loss-caption" id="lossCaption">No probes sent yet</div>
+                <div class="card-stats">
+                    <div class="stat"><span class="stat-label">Sent</span><span class="stat-value" id="pktSent">0</span></div>
+                    <div class="stat"><span class="stat-label">Recv</span><span class="stat-value good" id="pktRecv">0</span></div>
+                    <div class="stat"><span class="stat-label">Lost</span><span class="stat-value" id="pktLost">0</span></div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <div class="card-title">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                            <polyline points="7 10 12 15 17 10"/>
+                            <line x1="12" y1="15" x2="12" y2="3"/>
+                        </svg>
+                        Download
+                    </div>
+                    <span class="card-badge" id="dlStatus">Idle</span>
+                </div>
+                <div class="card-value" id="dlSpeed">--<span class="unit">Mbps</span></div>
+                <div class="progress-track"><div class="progress-fill" id="dlProgress"></div></div>
+                <div class="card-meta">
+                    <div class="meta-row"><span>Duration</span><span id="dlDur">--</span></div>
+                    <div class="meta-row"><span>Last run</span><span id="dlLast">--</span></div>
+                    <div class="speed-controls">
+                        <select class="size-select" id="dlSize" aria-label="Download test size">
+                            <option value="1mb">1 MB</option>
+                            <option value="5mb">5 MB</option>
+                            <option value="10mb">10 MB</option>
+                        </select>
+                        <button class="run-btn" id="runDl" type="button">Run Test</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <div class="card-title">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                            <polyline points="17 8 12 3 7 8"/>
+                            <line x1="12" y1="3" x2="12" y2="15"/>
+                        </svg>
+                        Upload
+                    </div>
+                    <span class="card-badge" id="ulStatus">Idle</span>
+                </div>
+                <div class="card-value" id="ulSpeed">--<span class="unit">Mbps</span></div>
+                <div class="progress-track"><div class="progress-fill" id="ulProgress"></div></div>
+                <div class="card-meta">
+                    <div class="meta-row"><span>Duration</span><span id="ulDur">--</span></div>
+                    <div class="meta-row"><span>Last run</span><span id="ulLast">--</span></div>
+                    <div class="speed-controls">
+                        <select class="size-select" id="ulSize" aria-label="Upload test size">
+                            <option value="1mb">1 MB</option>
+                            <option value="5mb">5 MB</option>
+                            <option value="10mb">10 MB</option>
+                        </select>
+                        <button class="run-btn" id="runUl" type="button">Run Test</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <div class="card-title">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M5 12.55a11 11 0 0 1 14.08 0"/>
+                            <path d="M1.42 9a16 16 0 0 1 21.16 0"/>
+                            <line x1="12" y1="20" x2="12.01" y2="20"/>
+                        </svg>
+                        Connection
+                    </div>
+                    <span class="card-badge" id="linkState">Online</span>
+                </div>
+                <div class="conn-list">
+                    <div class="conn-row"><span class="conn-label">Client IP</span><span class="conn-val" id="ip">Checking...</span></div>
+                    <div class="conn-row"><span class="conn-label">Target</span><span class="conn-val" id="target">8.8.8.8 (Google DNS)</span></div>
+                    <div class="conn-row"><span class="conn-label">Probe Mode</span><span class="conn-val" id="probeMode">Server Probe</span></div>
+                    <div class="conn-row"><span class="conn-label">Network Type</span><span class="conn-val" id="netType">--</span></div>
+                    <div class="conn-row"><span class="conn-label">Session</span><span class="conn-val" id="uptime">00:00</span></div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <div class="card-title">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                            <polyline points="14 2 14 8 20 8"/>
+                            <line x1="16" y1="13" x2="8" y2="13"/>
+                            <line x1="16" y1="17" x2="8" y2="17"/>
+                        </svg>
+                        Logs
+                    </div>
+                    <div class="log-actions">
+                        <button class="mini-btn" id="copyLogsBtn" type="button">Copy</button>
+                        <button class="mini-btn" id="clearLogsBtn" type="button">Clear</button>
+                    </div>
+                </div>
+                <div class="logs" id="logs" role="log" aria-live="polite"></div>
+            </div>
+        </main>
+
+        <footer class="footer">
+            <div><span class="footer-dot" id="footerDot">●</span><span id="footerStatus">Online • Ready</span></div>
+            <div class="footer-hint">Space: Start / Stop</div>
+        </footer>
+    </div>
+
+    <script>
+        (function () {
+            'use strict';
+
+            const PREFS_KEY = 'aod_tracker_prefs_v1';
+            const MAX_HISTORY = 30;
+            const MAX_LOGS = 80;
+            const TARGET_LABELS = {
+                '8.8.8.8': '8.8.8.8 (Google DNS)',
+                '1.1.1.1': '1.1.1.1 (Cloudflare)',
+                'gstatic': 'gstatic.com (204)',
+                'example.com': 'example.com',
+                'echo': 'This Server (Client RTT)',
+            };
+            const SIZE_BYTES = {
+                '1mb': 1 * 1024 * 1024,
+                '5mb': 5 * 1024 * 1024,
+                '10mb': 10 * 1024 * 1024,
+            };
+
+            const S = {
+                running: false,
+                intervalMs: 2000,
+                timeoutMs: 3000,
+                targetKey: '8.8.8.8',
+                customUrl: '',
+                timer: null,
+                uptimeTimer: null,
+                inFlightPing: false,
+                sessionId: 0,
+                startedAt: null,
+                history: [], // { ts, target, ok, rtt, error }
+                sent: 0,
+                recv: 0,
+                lost: 0,
+                logs: [],
+                speedHistory: [],
+                dlAbort: null,
+                ulXhr: null,
+                lastStatusMode: 'ready',
+            };
+
+            const $ = (id) => document.getElementById(id);
+
+            function loadPrefs() {
+                try {
+                    const raw = localStorage.getItem(PREFS_KEY);
+                    if (!raw) return;
+                    const p = JSON.parse(raw);
+                    if (typeof p.intervalMs === 'number' && p.intervalMs >= 500 && p.intervalMs <= 60000) {
+                        S.intervalMs = p.intervalMs;
+                    }
+                    if (typeof p.timeoutMs === 'number' && p.timeoutMs >= 500 && p.timeoutMs <= 30000) {
+                        S.timeoutMs = p.timeoutMs;
+                    }
+                    if (typeof p.targetKey === 'string' && (TARGET_LABELS[p.targetKey] || p.targetKey === 'custom')) {
+                        S.targetKey = p.targetKey;
+                    }
+                    if (typeof p.customUrl === 'string') {
+                        S.customUrl = p.customUrl;
+                    }
+                    if (p.dlSize && SIZE_BYTES[p.dlSize]) $('dlSize').value = p.dlSize;
+                    if (p.ulSize && SIZE_BYTES[p.ulSize]) $('ulSize').value = p.ulSize;
+                } catch {
+                    // Ignore invalid stored preferences.
+                }
+            }
+
+            function savePrefs() {
+                try {
+                    localStorage.setItem(PREFS_KEY, JSON.stringify({
+                        intervalMs: S.intervalMs,
+                        timeoutMs: S.timeoutMs,
+                        targetKey: S.targetKey,
+                        customUrl: S.customUrl,
+                        dlSize: $('dlSize').value,
+                        ulSize: $('ulSize').value,
+                    }));
+                } catch {
+                    // Ignore quota/storage errors.
+                }
+            }
+
+            function formatDuration(ms) {
+                if (ms < 1000 || ms % 1000 !== 0) return ms + 'ms';
+                if (ms % 60000 === 0 && ms >= 60000) return (ms / 60000) + 'm';
+                return (ms / 1000) + 's';
+            }
+
+            function parseDurationMs(input, minMs, maxMs) {
+                const str = String(input || '').trim().toLowerCase();
+                const match = str.match(/^(\d+(?:\.\d+)?)\s*(ms|s|m)?$/);
+                if (!match) return null;
+                const value = parseFloat(match[1]);
+                if (!Number.isFinite(value) || value <= 0) return null;
+                const unit = match[2] || 's';
+                let ms = value * 1000;
+                if (unit === 'ms') ms = value;
+                if (unit === 'm') ms = value * 60000;
+                ms = Math.round(ms);
+                if (ms < minMs || ms > maxMs) return null;
+                return ms;
+            }
+
+            function validateCustomUrl(raw) {
+                const trimmed = String(raw || '').trim();
+                if (!trimmed) return { ok: false, error: 'Enter a valid HTTPS or HTTP URL (e.g. https://example.com).' };
+                const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : 'https://' + trimmed;
+                let parsed;
+                try {
+                    parsed = new URL(candidate);
+                } catch {
+                    return { ok: false, error: 'Invalid URL format.' };
+                }
+                if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+                    return { ok: false, error: 'Only http:// and https:// URLs are supported.' };
+                }
+                return { ok: true, url: parsed.toString() };
+            }
+
+            function showError(msg) {
+                const el = $('controlError');
+                if (!msg) {
+                    el.textContent = '';
+                    el.classList.remove('visible');
+                } else {
+                    el.textContent = msg;
+                    el.classList.add('visible');
+                }
+            }
+
+            function setStatus(mode, label) {
+                S.lastStatusMode = mode;
+                const dot = $('statusDot');
+                const text = $('statusText');
+                dot.className = 'status-dot ' + mode;
+                text.className = 'status-text ' + mode;
+                text.textContent = label;
+                updateFooter();
+            }
+
+            function updateFooter() {
+                const online = navigator.onLine;
+                const dot = $('footerDot');
+                const status = $('footerStatus');
+                if (!online) {
+                    dot.classList.add('offline');
+                    status.textContent = 'Offline • Cached mode';
+                    return;
+                }
+                dot.classList.remove('offline');
+                if (S.running) {
+                    status.textContent = 'Online • Monitoring active (' + formatDuration(S.intervalMs) + ')';
+                } else {
+                    status.textContent = 'Online • Ready';
+                }
+            }
+
+            function updateNetworkInfo() {
+                $('linkState').textContent = navigator.onLine ? 'Online' : 'Offline';
+                const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+                if (conn) {
+                    const parts = [];
+                    if (conn.effectiveType) parts.push(conn.effectiveType.toUpperCase());
+                    if (typeof conn.downlink === 'number' && conn.downlink > 0) parts.push('~' + conn.downlink + ' Mbps');
+                    $('netType').textContent = parts.length ? parts.join(' • ') : 'Standard';
+                } else {
+                    $('netType').textContent = navigator.onLine ? 'Browser Network' : 'Disconnected';
+                }
+                if (!navigator.onLine) {
+                    setStatus('offline', 'Offline');
+                } else if (!S.running && S.lastStatusMode === 'offline') {
+                    setStatus('ready', 'Ready');
+                }
+                updateFooter();
+            }
+
+            function updateTargetDisplay() {
+                if (S.targetKey === 'custom') {
+                    $('endpoint').classList.remove('hidden');
+                    $('target').textContent = S.customUrl || 'Custom URL';
+                    $('probeMode').textContent = 'Browser Direct';
+                } else {
+                    $('endpoint').classList.add('hidden');
+                    $('target').textContent = TARGET_LABELS[S.targetKey] || S.targetKey;
+                    $('probeMode').textContent = S.targetKey === 'echo' ? 'Server Echo' : 'Server Probe';
+                }
+            }
+
+            function setValueTone(el, tone) {
+                el.classList.remove('good', 'warn', 'bad');
+                if (tone) el.classList.add(tone);
+            }
+
+            function setMetricValue(id, valueText, unitText, tone) {
+                const el = $(id);
+                el.textContent = '';
+                el.appendChild(document.createTextNode(valueText));
+                if (unitText) {
+                    const span = document.createElement('span');
+                    span.className = 'unit';
+                    span.textContent = unitText;
+                    el.appendChild(span);
+                }
+                setValueTone(el, tone);
+            }
+
+            function renderSparkline() {
+                const svg = $('sparkline');
+                const empty = $('sparklineEmpty');
+                while (svg.firstChild) svg.removeChild(svg.firstChild);
+
+                const samples = S.history.slice(-MAX_HISTORY);
+                if (samples.length === 0) {
+                    empty.style.display = 'flex';
+                    return;
+                }
+                empty.style.display = 'none';
+
+                const w = 240;
+                const h = 64;
+                const pad = 6;
+                const okSamples = samples.filter((s) => s.ok && typeof s.rtt === 'number');
+                const maxVal = okSamples.length ? Math.max(...okSamples.map((s) => s.rtt), 50) : 100;
+                const minVal = 0;
+                const step = samples.length > 1 ? (w - pad * 2) / (samples.length - 1) : 0;
+
+                const NS = 'http://www.w3.org/2000/svg';
+                // Subtle baseline
+                const gridLine = document.createElementNS(NS, 'line');
+                gridLine.setAttribute('x1', String(pad));
+                gridLine.setAttribute('x2', String(w - pad));
+                gridLine.setAttribute('y1', String(h - pad));
+                gridLine.setAttribute('y2', String(h - pad));
+                gridLine.setAttribute('stroke', 'rgba(255,255,255,0.08)');
+                gridLine.setAttribute('stroke-width', '1');
+                svg.appendChild(gridLine);
+
+                let points = [];
+                samples.forEach((s, idx) => {
+                    const x = samples.length === 1 ? w / 2 : pad + idx * step;
+                    if (s.ok) {
+                        const ratio = (s.rtt - minVal) / (maxVal - minVal || 1);
+                        const y = h - pad - ratio * (h - pad * 2);
+                        points.push(x.toFixed(1) + ',' + y.toFixed(1));
+                    } else {
+                        if (points.length > 1) {
+                            const poly = document.createElementNS(NS, 'polyline');
+                            poly.setAttribute('fill', 'none');
+                            poly.setAttribute('stroke', '#0A84FF');
+                            poly.setAttribute('stroke-width', '2');
+                            poly.setAttribute('stroke-linecap', 'round');
+                            poly.setAttribute('stroke-linejoin', 'round');
+                            poly.setAttribute('points', points.join(' '));
+                            svg.appendChild(poly);
+                        }
+                        points = [];
+                    }
+                });
+
+                if (points.length > 1) {
+                    const poly = document.createElementNS(NS, 'polyline');
+                    poly.setAttribute('fill', 'none');
+                    poly.setAttribute('stroke', '#0A84FF');
+                    poly.setAttribute('stroke-width', '2');
+                    poly.setAttribute('stroke-linecap', 'round');
+                    poly.setAttribute('stroke-linejoin', 'round');
+                    poly.setAttribute('points', points.join(' '));
+                    svg.appendChild(poly);
+                }
+
+                samples.forEach((s, idx) => {
+                    const x = samples.length === 1 ? w / 2 : pad + idx * step;
+                    const circle = document.createElementNS(NS, 'circle');
+                    circle.setAttribute('cx', x.toFixed(1));
+                    if (s.ok) {
+                        const ratio = (s.rtt - minVal) / (maxVal - minVal || 1);
+                        const y = h - pad - ratio * (h - pad * 2);
+                        circle.setAttribute('cy', y.toFixed(1));
+                        circle.setAttribute('r', '2.5');
+                        circle.setAttribute('fill', s.rtt < 120 ? '#30D158' : s.rtt < 300 ? '#FF9F0A' : '#FF453A');
+                    } else {
+                        circle.setAttribute('cy', String(h - pad - 2));
+                        circle.setAttribute('r', '3');
+                        circle.setAttribute('fill', '#FF453A');
+                    }
+                    svg.appendChild(circle);
+                });
+            }
+
+            function updateStatsUI() {
+                const okRecent = S.history.slice(-MAX_HISTORY).filter((s) => s.ok).map((s) => s.rtt);
+
+                if (okRecent.length > 0) {
+                    const latest = okRecent[okRecent.length - 1];
+                    const min = Math.min(...okRecent);
+                    const max = Math.max(...okRecent);
+                    const avg = Math.round(okRecent.reduce((a, b) => a + b, 0) / okRecent.length);
+                    let jitter = 0;
+                    if (okRecent.length > 1) {
+                        let diffSum = 0;
+                        for (let i = 1; i < okRecent.length; i++) {
+                            diffSum += Math.abs(okRecent[i] - okRecent[i - 1]);
+                        }
+                        jitter = Math.round(diffSum / (okRecent.length - 1));
+                    }
+                    const tone = latest < 120 ? 'good' : latest < 300 ? 'warn' : 'bad';
+                    setMetricValue('latency', String(latest), 'ms', tone);
+                    $('latLast').textContent = 'Avg ' + avg + ' ms';
+                    $('latMin').textContent = min + ' ms';
+                    $('latMax').textContent = max + ' ms';
+                    $('latJit').textContent = jitter + ' ms';
+                } else if (S.sent > 0) {
+                    setMetricValue('latency', 'ERR', '', 'bad');
+                    $('latLast').textContent = 'Avg --';
+                    $('latMin').textContent = '--';
+                    $('latMax').textContent = '--';
+                    $('latJit').textContent = '--';
+                } else {
+                    setMetricValue('latency', '--', 'ms', null);
+                    $('latLast').textContent = 'Avg --';
+                    $('latMin').textContent = '--';
+                    $('latMax').textContent = '--';
+                    $('latJit').textContent = '--';
+                }
+
+                $('pktSent').textContent = String(S.sent);
+                $('pktRecv').textContent = String(S.recv);
+                $('pktLost').textContent = String(S.lost);
+                $('pktLost').className = 'stat-value' + (S.lost > 0 ? ' bad' : '');
+
+                if (S.sent > 0) {
+                    const lossPct = (S.lost / S.sent) * 100;
+                    const lossTone = lossPct === 0 ? 'good' : lossPct < 10 ? 'warn' : 'bad';
+                    setMetricValue('pktLoss', lossPct.toFixed(1), '%', lossTone);
+                    const bar = $('lossBar');
+                    bar.style.width = Math.min(100, Math.max(lossPct, lossPct === 0 ? 100 : lossPct)) + '%';
+                    bar.style.background = lossPct === 0 ? 'var(--green)' : lossPct < 10 ? 'var(--amber)' : 'var(--red)';
+                    $('lossCaption').textContent = lossPct === 0
+                        ? 'Zero packet loss recorded'
+                        : S.lost + ' of ' + S.sent + ' probes failed';
+                } else {
+                    setMetricValue('pktLoss', '--', '%', null);
+                    $('lossBar').style.width = '0%';
+                    $('lossCaption').textContent = 'No probes sent yet';
+                }
+
+                renderSparkline();
+            }
+
+            function addLog(msg, type = 'info') {
+                const ts = new Date().toLocaleTimeString('en-US', { hour12: false });
+                S.logs.push({ ts, msg, type });
+                if (S.logs.length > MAX_LOGS) S.logs.shift();
+
+                const container = $('logs');
+                const row = document.createElement('div');
+                row.className = 'log';
+
+                const timeEl = document.createElement('span');
+                timeEl.className = 'log-time';
+                timeEl.textContent = ts;
+
+                const msgEl = document.createElement('span');
+                msgEl.className = 'log-msg ' + type;
+                msgEl.textContent = msg;
+
+                row.appendChild(timeEl);
+                row.appendChild(msgEl);
+                container.appendChild(row);
+
+                while (container.childNodes.length > MAX_LOGS) {
+                    container.removeChild(container.firstChild);
+                }
+                container.scrollTop = container.scrollHeight;
+            }
+
+            function updateUptime() {
+                if (!S.startedAt) {
+                    $('uptime').textContent = '00:00';
+                    return;
+                }
+                const secs = Math.floor((Date.now() - S.startedAt) / 1000);
+                const h = Math.floor(secs / 3600);
+                const m = Math.floor((secs % 3600) / 60);
+                const s = secs % 60;
+                const pad = (n) => String(n).padStart(2, '0');
+                $('uptime').textContent = h > 0 ? pad(h) + ':' + pad(m) + ':' + pad(s) : pad(m) + ':' + pad(s);
+            }
+
+            async function loadConnectionInfo() {
+                try {
+                    const res = await fetch('/api/connection', { cache: 'no-store' });
+                    if (res.ok) {
+                        const data = await res.json();
+                        if (data.ip && !data.isPrivate) {
+                            $('ip').textContent = data.ip;
+                            return;
+                        }
+                        if (data.ip && data.isPrivate) {
+                            $('ip').textContent = data.ip + ' (local)';
+                        }
+                    }
+                } catch {
+                    // Fall through to optional public lookup.
+                }
+
+                // Best-effort public IP fallback when running behind local/private interface.
+                try {
+                    const ctrl = new AbortController();
+                    const timer = setTimeout(() => ctrl.abort(), 2500);
+                    const res = await fetch('https://api.ipify.org?format=json', { signal: ctrl.signal });
+                    clearTimeout(timer);
+                    if (res.ok) {
+                        const data = await res.json();
+                        if (data.ip) $('ip').textContent = data.ip;
+                    }
+                } catch {
+                    if ($('ip').textContent === 'Checking...') {
+                        $('ip').textContent = 'Unavailable';
+                    }
+                }
+            }
+
+            async function runSinglePing() {
+                if (!S.running || S.inFlightPing) return;
+                S.inFlightPing = true;
+
+                const mySessionId = S.sessionId;
+                const targetKey = S.targetKey;
+                const targetLabel = targetKey === 'custom' ? S.customUrl : (TARGET_LABELS[targetKey] || targetKey);
+                let ok = false;
+                let rttMs = null;
+                let errorText = null;
+
+                try {
+                    if (targetKey === 'custom') {
+                        const check = validateCustomUrl(S.customUrl);
+                        if (!check.ok) {
+                            showError(check.error);
+                            stop();
+                            S.inFlightPing = false;
+                            return;
+                        }
+                        const ctrl = new AbortController();
+                        const timer = setTimeout(() => ctrl.abort(), S.timeoutMs);
+                        const t0 = performance.now();
+                        try {
+                            await fetch(check.url, {
+                                method: 'HEAD',
+                                mode: 'no-cors',
+                                cache: 'no-store',
+                                signal: ctrl.signal,
+                            });
+                            rttMs = Math.max(1, Math.round(performance.now() - t0));
+                            ok = true;
+                        } catch (err) {
+                            rttMs = Math.max(1, Math.round(performance.now() - t0));
+                            errorText = err && err.name === 'AbortError' ? 'Timeout' : 'Unreachable';
+                            ok = false;
+                        } finally {
+                            clearTimeout(timer);
+                        }
+                    } else {
+                        const ctrl = new AbortController();
+                        const clientGuard = setTimeout(() => ctrl.abort(), S.timeoutMs + 2500);
+                        const t0 = performance.now();
+                        try {
+                            const url = '/api/ping?target=' + encodeURIComponent(targetKey) + '&timeout=' + S.timeoutMs;
+                            const res = await fetch(url, { cache: 'no-store', signal: ctrl.signal });
+                            const elapsed = Math.max(1, Math.round(performance.now() - t0));
+                            if (!res.ok) {
+                                ok = false;
+                                errorText = res.status === 429 ? 'Rate limited' : 'HTTP ' + res.status;
+                            } else {
+                                const data = await res.json();
+                                ok = Boolean(data.ok);
+                                rttMs = targetKey === 'echo' ? elapsed : (Number.isFinite(data.rttMs) ? data.rttMs : elapsed);
+                                errorText = data.error || null;
+                            }
+                        } catch (err) {
+                            ok = false;
+                            rttMs = Math.max(1, Math.round(performance.now() - t0));
+                            errorText = err && err.name === 'AbortError' ? 'Timeout' : 'Network error';
+                        } finally {
+                            clearTimeout(clientGuard);
+                        }
+                    }
+
+                    // Discard stale result if session was reset mid-flight.
+                    if (mySessionId !== S.sessionId) return;
+
+                    S.sent += 1;
+                    if (ok) {
+                        S.recv += 1;
+                        S.history.push({ ts: Date.now(), target: targetLabel, ok: true, rtt: rttMs, error: null });
+                        addLog(targetLabel + ' → ' + rttMs + ' ms', rttMs < 300 ? 'success' : 'warn');
+                        setStatus(rttMs < 300 ? 'online' : 'degraded', rttMs < 300 ? 'Monitoring' : 'High Latency');
+                    } else {
+                        S.lost += 1;
+                        S.history.push({ ts: Date.now(), target: targetLabel, ok: false, rtt: null, error: errorText || 'Failed' });
+                        addLog(targetLabel + ' → ' + (errorText || 'Packet lost'), 'error');
+                        setStatus(navigator.onLine ? 'degraded' : 'offline', navigator.onLine ? 'Packet Loss' : 'Offline');
+                    }
+                    if (S.history.length > 200) S.history.shift();
+                    updateStatsUI();
+                } finally {
+                    S.inFlightPing = false;
+                }
+            }
+
+            function applyInputs() {
+                showError('');
+                $('interval').classList.remove('invalid');
+                $('timeout').classList.remove('invalid');
+                $('endpoint').classList.remove('invalid');
+
+                const iv = parseDurationMs($('interval').value, 500, 60000);
+                if (!iv) {
+                    $('interval').classList.add('invalid');
+                    showError('Interval must be between 500ms and 60s (e.g. 500ms, 2s, 1m).');
+                    return false;
+                }
+                const to = parseDurationMs($('timeout').value, 500, 30000);
+                if (!to) {
+                    $('timeout').classList.add('invalid');
+                    showError('Timeout must be between 500ms and 30s (e.g. 1s, 3s).');
+                    return false;
+                }
+                if (S.targetKey === 'custom') {
+                    const check = validateCustomUrl($('endpoint').value);
+                    if (!check.ok) {
+                        $('endpoint').classList.add('invalid');
+                        showError(check.error);
+                        return false;
+                    }
+                    S.customUrl = check.url;
+                    $('endpoint').value = check.url;
+                }
+
+                S.intervalMs = iv;
+                S.timeoutMs = to;
+                $('interval').value = formatDuration(iv);
+                $('timeout').value = formatDuration(to);
+                updateTargetDisplay();
+                savePrefs();
+                return true;
+            }
+
+            function start() {
+                if (S.running) return;
+                if (!applyInputs()) return;
+
+                S.running = true;
+                if (!S.startedAt) S.startedAt = Date.now();
+                $('startBtn').disabled = true;
+                $('stopBtn').disabled = false;
+                setStatus('online', 'Monitoring');
+                updateUptime();
+                if (S.uptimeTimer) clearInterval(S.uptimeTimer);
+                S.uptimeTimer = setInterval(updateUptime, 1000);
+
+                addLog('Monitoring started (' + formatDuration(S.intervalMs) + ' interval, ' + formatDuration(S.timeoutMs) + ' timeout).', 'info');
+                runSinglePing();
+                S.timer = setInterval(runSinglePing, S.intervalMs);
+            }
+
+            function stop() {
+                if (!S.running) return;
+                S.running = false;
+                $('startBtn').disabled = false;
+                $('stopBtn').disabled = true;
+                if (S.timer) {
+                    clearInterval(S.timer);
+                    S.timer = null;
+                }
+                if (S.uptimeTimer) {
+                    clearInterval(S.uptimeTimer);
+                    S.uptimeTimer = null;
+                }
+                setStatus(navigator.onLine ? 'ready' : 'offline', navigator.onLine ? 'Stopped' : 'Offline');
+                addLog('Monitoring stopped.', 'warn');
+            }
+
+            function resetSession() {
+                const wasRunning = S.running;
+                if (wasRunning) stop();
+                S.sessionId += 1;
+                S.history = [];
+                S.sent = 0;
+                S.recv = 0;
+                S.lost = 0;
+                S.startedAt = null;
+                S.speedHistory = [];
+                updateUptime();
+                updateStatsUI();
+                setMetricValue('dlSpeed', '--', 'Mbps', null);
+                setMetricValue('ulSpeed', '--', 'Mbps', null);
+                $('dlDur').textContent = '--';
+                $('dlLast').textContent = '--';
+                $('ulDur').textContent = '--';
+                $('ulLast').textContent = '--';
+                $('dlProgress').style.width = '0%';
+                $('ulProgress').style.width = '0%';
+                setStatus(navigator.onLine ? 'ready' : 'offline', navigator.onLine ? 'Ready' : 'Offline');
+                addLog('Session statistics reset.', 'info');
+            }
+
+            async function runDownloadTest() {
+                if (S.dlAbort) {
+                    S.dlAbort.abort();
+                    return;
+                }
+                const sizeKey = $('dlSize').value;
+                const expectedBytes = SIZE_BYTES[sizeKey] || SIZE_BYTES['1mb'];
+                const btn = $('runDl');
+                const badge = $('dlStatus');
+                const bar = $('dlProgress');
+                const sizeSelect = $('dlSize');
+
+                const ctrl = new AbortController();
+                S.dlAbort = ctrl;
+                btn.textContent = 'Cancel';
+                btn.classList.add('cancel');
+                sizeSelect.disabled = true;
+                badge.textContent = 'Testing...';
+                bar.style.width = '0%';
+
+                const t0 = performance.now();
+                let received = 0;
+
+                try {
+                    const res = await fetch('/api/speedtest/download?size=' + encodeURIComponent(sizeKey) + '&_=' + Date.now(), {
+                        cache: 'no-store',
+                        signal: ctrl.signal,
+                    });
+                    if (!res.ok) {
+                        throw new Error('HTTP ' + res.status);
+                    }
+                    const contentLength = Number(res.headers.get('content-length')) || expectedBytes;
+
+                    if (res.body && res.body.getReader) {
+                        const reader = res.body.getReader();
+                        while (true) {
+                            const { done, value } = await reader.read();
+                            if (done) break;
+                            received += value.byteLength;
+                            const pct = Math.min(100, Math.round((received / contentLength) * 100));
+                            bar.style.width = pct + '%';
+                            const elapsed = Math.max((performance.now() - t0) / 1000, 0.05);
+                            const liveMbps = ((received * 8) / elapsed / 1_000_000).toFixed(2);
+                            setMetricValue('dlSpeed', liveMbps, 'Mbps', null);
+                        }
+                    } else {
+                        const buf = await res.arrayBuffer();
+                        received = buf.byteLength;
+                        bar.style.width = '100%';
+                    }
+
+                    const durationSec = Math.max((performance.now() - t0) / 1000, 0.001);
+                    const mbps = ((received * 8) / durationSec / 1_000_000).toFixed(2);
+                    const ts = new Date().toLocaleTimeString();
+
+                    setMetricValue('dlSpeed', mbps, 'Mbps', 'good');
+                    $('dlDur').textContent = durationSec.toFixed(2) + ' s';
+                    $('dlLast').textContent = ts;
+                    badge.textContent = sizeKey.toUpperCase() + ' Done';
+                    S.speedHistory.push({ ts: Date.now(), type: 'download', size: sizeKey, mbps: Number(mbps), durationSec: Number(durationSec.toFixed(2)) });
+                    addLog('Download (' + sizeKey.toUpperCase() + '): ' + mbps + ' Mbps in ' + durationSec.toFixed(2) + 's', 'success');
+                } catch (err) {
+                    if (err && err.name === 'AbortError') {
+                        badge.textContent = 'Cancelled';
+                        addLog('Download test cancelled.', 'warn');
+                    } else {
+                        badge.textContent = 'Failed';
+                        setMetricValue('dlSpeed', 'ERR', '', 'bad');
+                        addLog('Download test failed: ' + (err && err.message ? err.message : 'Network error'), 'error');
+                    }
+                    bar.style.width = '0%';
+                } finally {
+                    S.dlAbort = null;
+                    btn.textContent = 'Run Test';
+                    btn.classList.remove('cancel');
+                    sizeSelect.disabled = false;
+                }
+            }
+
+            function buildRandomPayload(totalBytes) {
+                const payload = new Uint8Array(totalBytes);
+                const maxChunk = 65536;
+                for (let offset = 0; offset < totalBytes; offset += maxChunk) {
+                    const slice = payload.subarray(offset, Math.min(offset + maxChunk, totalBytes));
+                    if (window.crypto && window.crypto.getRandomValues) {
+                        window.crypto.getRandomValues(slice);
+                    }
+                }
+                return payload;
+            }
+
+            function runUploadTest() {
+                if (S.ulXhr) {
+                    S.ulXhr.abort();
+                    return;
+                }
+                const sizeKey = $('ulSize').value;
+                const totalBytes = SIZE_BYTES[sizeKey] || SIZE_BYTES['1mb'];
+                const btn = $('runUl');
+                const badge = $('ulStatus');
+                const bar = $('ulProgress');
+                const sizeSelect = $('ulSize');
+
+                btn.textContent = 'Cancel';
+                btn.classList.add('cancel');
+                sizeSelect.disabled = true;
+                badge.textContent = 'Preparing...';
+                bar.style.width = '0%';
+
+                const payload = buildRandomPayload(totalBytes);
+                const xhr = new XMLHttpRequest();
+                S.ulXhr = xhr;
+                const t0 = performance.now();
+
+                xhr.open('POST', '/api/speedtest/upload?_=' + Date.now(), true);
+                xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+
+                xhr.upload.onprogress = (ev) => {
+                    if (!ev.lengthComputable) return;
+                    badge.textContent = 'Testing...';
+                    const pct = Math.min(100, Math.round((ev.loaded / ev.total) * 100));
+                    bar.style.width = pct + '%';
+                    const elapsed = Math.max((performance.now() - t0) / 1000, 0.05);
+                    const liveMbps = ((ev.loaded * 8) / elapsed / 1_000_000).toFixed(2);
+                    setMetricValue('ulSpeed', liveMbps, 'Mbps', null);
+                };
+
+                function cleanup() {
+                    S.ulXhr = null;
+                    btn.textContent = 'Run Test';
+                    btn.classList.remove('cancel');
+                    sizeSelect.disabled = false;
+                }
+
+                xhr.onload = () => {
+                    const durationSec = Math.max((performance.now() - t0) / 1000, 0.001);
+                    if (xhr.status >= 200 && xhr.status < 300) {
+                        let data = null;
+                        try { data = JSON.parse(xhr.responseText); } catch { /* ignore */ }
+                        const clientMbps = ((totalBytes * 8) / durationSec / 1_000_000);
+                        const mbps = (data && Number.isFinite(data.mbps) ? Math.min(data.mbps, clientMbps * 1.25) : clientMbps).toFixed(2);
+                        bar.style.width = '100%';
+                        setMetricValue('ulSpeed', mbps, 'Mbps', 'good');
+                        $('ulDur').textContent = durationSec.toFixed(2) + ' s';
+                        $('ulLast').textContent = new Date().toLocaleTimeString();
+                        badge.textContent = sizeKey.toUpperCase() + ' Done';
+                        S.speedHistory.push({ ts: Date.now(), type: 'upload', size: sizeKey, mbps: Number(mbps), durationSec: Number(durationSec.toFixed(2)) });
+                        addLog('Upload (' + sizeKey.toUpperCase() + '): ' + mbps + ' Mbps in ' + durationSec.toFixed(2) + 's', 'success');
+                    } else {
+                        badge.textContent = 'Failed';
+                        bar.style.width = '0%';
+                        setMetricValue('ulSpeed', 'ERR', '', 'bad');
+                        addLog('Upload test failed: HTTP ' + xhr.status, 'error');
+                    }
+                    cleanup();
+                };
+
+                xhr.onerror = () => {
+                    badge.textContent = 'Failed';
+                    bar.style.width = '0%';
+                    setMetricValue('ulSpeed', 'ERR', '', 'bad');
+                    addLog('Upload test failed: Network error', 'error');
+                    cleanup();
+                };
+
+                xhr.onabort = () => {
+                    badge.textContent = 'Cancelled';
+                    bar.style.width = '0%';
+                    addLog('Upload test cancelled.', 'warn');
+                    cleanup();
+                };
+
+                xhr.send(payload);
+            }
+
+            function exportCsv() {
+                if (S.history.length === 0 && S.speedHistory.length === 0) {
+                    addLog('Nothing to export yet. Run a probe or speed test first.', 'warn');
+                    return;
+                }
+                const esc = (v) => {
+                    const s = String(v ?? '');
+                    const safe = /^[=+\-@\t\r]/.test(s) ? "'" + s : s;
+                    return '"' + safe.replace(/"/g, '""') + '"';
+                };
+                const lines = ['timestamp,type,target_or_size,result,value,unit_or_error'];
+                S.history.forEach((h) => {
+                    lines.push([
+                        new Date(h.ts).toISOString(),
+                        'ping',
+                        h.target,
+                        h.ok ? 'ok' : 'lost',
+                        h.ok ? h.rtt : '',
+                        h.ok ? 'ms' : (h.error || 'failed'),
+                    ].map(esc).join(','));
+                });
+                S.speedHistory.forEach((s) => {
+                    lines.push([
+                        new Date(s.ts).toISOString(),
+                        s.type,
+                        s.size,
+                        'ok',
+                        s.mbps,
+                        'Mbps (' + s.durationSec + 's)',
+                    ].map(esc).join(','));
+                });
+
+                const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = 'aod-network-report-' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + '.csv';
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+                addLog('Exported session report as CSV.', 'success');
+            }
+
+            async function copyLogs() {
+                const text = S.logs.map((l) => '[' + l.ts + '] ' + l.msg).join('\n');
+                if (!text) return;
+                try {
+                    await navigator.clipboard.writeText(text);
+                    addLog('Logs copied to clipboard.', 'info');
+                } catch {
+                    addLog('Could not access clipboard.', 'warn');
+                }
+            }
+
+            function bind() {
+                $('startBtn').addEventListener('click', start);
+                $('stopBtn').addEventListener('click', stop);
+                $('resetBtn').addEventListener('click', resetSession);
+                $('exportBtn').addEventListener('click', exportCsv);
+                $('runDl').addEventListener('click', runDownloadTest);
+                $('runUl').addEventListener('click', runUploadTest);
+                $('dlSize').addEventListener('change', savePrefs);
+                $('ulSize').addEventListener('change', savePrefs);
+
+                $('copyLogsBtn').addEventListener('click', copyLogs);
+                $('clearLogsBtn').addEventListener('click', () => {
+                    S.logs = [];
+                    const container = $('logs');
+                    while (container.firstChild) container.removeChild(container.firstChild);
+                });
+
+                $('interval').addEventListener('change', () => {
+                    const wasRunning = S.running;
+                    if (!applyInputs()) return;
+                    addLog('Interval updated to ' + formatDuration(S.intervalMs) + '.', 'info');
+                    if (wasRunning) {
+                        clearInterval(S.timer);
+                        S.timer = setInterval(runSinglePing, S.intervalMs);
+                    }
+                    updateFooter();
+                });
+
+                $('timeout').addEventListener('change', () => {
+                    if (!applyInputs()) return;
+                    addLog('Timeout updated to ' + formatDuration(S.timeoutMs) + '.', 'info');
+                });
+
+                $('targetSelect').addEventListener('change', (e) => {
+                    S.targetKey = e.target.value;
+                    updateTargetDisplay();
+                    showError('');
+                    if (S.targetKey === 'custom') {
+                        $('endpoint').focus();
+                        if (!S.customUrl) return;
+                    }
+                    savePrefs();
+                    addLog('Target switched to ' + $('target').textContent + '.', 'info');
+                    if (S.running) runSinglePing();
+                });
+
+                $('endpoint').addEventListener('change', () => {
+                    if (!applyInputs()) return;
+                    addLog('Custom target set: ' + S.customUrl, 'info');
+                    if (S.running) runSinglePing();
+                });
+
+                document.addEventListener('keydown', (e) => {
+                    const tag = e.target && e.target.tagName;
+                    if (e.code === 'Space' && tag !== 'INPUT' && tag !== 'SELECT' && tag !== 'BUTTON' && tag !== 'TEXTAREA') {
+                        e.preventDefault();
+                        if (S.running) stop(); else start();
+                    }
+                });
+
+                window.addEventListener('online', () => {
+                    updateNetworkInfo();
+                    addLog('Browser network connection restored.', 'success');
+                });
+                window.addEventListener('offline', () => {
+                    updateNetworkInfo();
+                    addLog('Browser went offline.', 'error');
+                });
+
+                const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+                if (conn && conn.addEventListener) {
+                    conn.addEventListener('change', updateNetworkInfo);
+                }
+            }
+
+            async function init() {
+                loadPrefs();
+                $('interval').value = formatDuration(S.intervalMs);
+                $('timeout').value = formatDuration(S.timeoutMs);
+                $('targetSelect').value = S.targetKey;
+                $('endpoint').value = S.customUrl;
+
+                updateTargetDisplay();
+                updateNetworkInfo();
+                updateStatsUI();
+                bind();
+
+                await loadConnectionInfo();
+                addLog('Ready. Configure target and press Start to begin monitoring.', 'info');
+
+                setTimeout(() => {
+                    $('loading').classList.add('hidden');
+                    $('app').classList.add('ready');
+                }, 200);
+            }
+
+            if ('serviceWorker' in navigator) {
+                navigator.serviceWorker.register('/service-worker.js').catch(() => {});
+            }
+
+            init();
+        })();
+    </script>
+</body>
+</html>

@@ -1,0 +1,5 @@
+{
+  "name": "AOD Network Tracker",
+  "description": "Lightweight PWA network monitoring tool with real-time latency, packet loss, and speed test tracking.",
+  "requestFramePermissions": []
+}

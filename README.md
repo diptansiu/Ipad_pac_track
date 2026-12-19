@@ -1,11 +1,52 @@
-<div align="center">
+# AOD Network Tracker
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+Lightweight PWA network monitoring tool optimized for Netlify.
 
-  <h1>Built with AI Studio</h2>
+## Quick Deploy
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+```bash
+# Install Netlify CLI
+npm i -g netlify-cli
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+# Deploy
+netlify deploy --prod
+```
 
-</div>
+## Before Deploy
+
+Generate icons in `/icons/`:
+```bash
+cd icons
+# Use ImageMagick or download from realfavicongenerator.net
+convert -size 192x192 xc:'#0d0d0f' -fill 'gradient:#0A84FF-#30D158' -draw "circle 96,96 96,48" icon-192.png
+convert -size 512x512 xc:'#0d0d0f' -fill 'gradient:#0A84FF-#30D158' -draw "circle 256,256 256,128" icon-512.png
+```
+
+## Features
+
+- **Real-time monitoring** - Latency, packet loss, speed tests
+- **Offline-first** - Service Worker caching
+- **Bot protection** - Ghost mode for crawlers
+- **iPadOS UI** - Dark glass morphism design
+
+## Files
+
+```
+/
+├── index.html           # Main app (8KB)
+├── service-worker.js    # PWA caching (1KB)
+├── manifest.json        # PWA manifest
+├── netlify.toml         # Netlify config
+├── _headers             # Security headers
+├── robots.txt           # Bot blocking
+└── icons/               # PWA icons
+```
+
+## Size
+
+- Total: ~15KB (gzipped)
+- First load: <50KB
+
+---
+
+**No build required** - deploys instantly
