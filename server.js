@@ -81,8 +81,9 @@ function isPrivateOrLoopbackIp(ip) {
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-  if (req.path === '/service-worker.js') {
+  if (req.path === '/' || req.path === '/index.html' || req.path === '/sw.js' || req.path === '/service-worker.js') {
     res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    res.setHeader('Pragma', 'no-cache');
   }
   if (req.path.startsWith('/api/')) {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
@@ -292,20 +293,36 @@ app.use('/api/*', (_req, res) => {
 });
 
 const PUBLIC_FILES = new Map([
-  ['/', 'index.html'],
-  ['/index.html', 'index.html'],
-  ['/manifest.json', 'manifest.json'],
-  ['/service-worker.js', 'service-worker.js'],
-  ['/icon.svg', 'icon.svg'],
-  ['/robots.txt', 'robots.txt'],
+  ['/',                              { file: 'index.html',                       type: 'text/html; charset=utf-8' }],
+  ['/index.html',                    { file: 'index.html',                       type: 'text/html; charset=utf-8' }],
+  ['/manifest.webmanifest',          { file: 'manifest.webmanifest',             type: 'application/manifest+json; charset=utf-8' }],
+  ['/manifest.json',                 { file: 'manifest.webmanifest',             type: 'application/manifest+json; charset=utf-8' }],
+  ['/sw.js',                         { file: 'sw.js',                            type: 'application/javascript; charset=utf-8' }],
+  ['/service-worker.js',             { file: 'service-worker.js',                type: 'application/javascript; charset=utf-8' }],
+  ['/icon.svg',                      { file: 'icon.svg',                         type: 'image/svg+xml' }],
+  ['/robots.txt',                    { file: 'robots.txt',                       type: 'text/plain; charset=utf-8' }],
+  ['/css/fonts.css',                 { file: 'css/fonts.css',                    type: 'text/css; charset=utf-8' }],
+  ['/fonts/space-grotesk-latin.woff2',  { file: 'fonts/space-grotesk-latin.woff2',  type: 'font/woff2' }],
+  ['/fonts/jetbrains-mono-latin.woff2', { file: 'fonts/jetbrains-mono-latin.woff2', type: 'font/woff2' }],
+  ['/js/aether-runtime.js',          { file: 'js/aether-runtime.js',             type: 'application/javascript; charset=utf-8' }],
+  ['/wasm/aether_core.wasm',         { file: 'wasm/aether_core.wasm',            type: 'application/wasm' }],
+  ['/icons/apple-touch-icon.png',    { file: 'icons/apple-touch-icon.png',       type: 'image/png' }],
+  ['/icons/pwa-192x192.png',         { file: 'icons/pwa-192x192.png',            type: 'image/png' }],
+  ['/icons/pwa-512x512.png',         { file: 'icons/pwa-512x512.png',            type: 'image/png' }],
+  ['/icons/pwa-maskable-512x512.png',{ file: 'icons/pwa-maskable-512x512.png',   type: 'image/png' }],
 ]);
 
 app.get('*', (req, res) => {
-  const mappedFile = PUBLIC_FILES.get(req.path);
-  if (mappedFile) {
-    return res.sendFile(path.join(__dirname, mappedFile));
+  const entry = PUBLIC_FILES.get(req.path);
+  if (entry) {
+    res.setHeader('Content-Type', entry.type);
+    if (req.path.startsWith('/fonts/') || req.path.startsWith('/icons/') || req.path.endsWith('.wasm')) {
+      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    }
+    return res.sendFile(path.join(__dirname, entry.file));
   }
   if (!path.extname(req.path)) {
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
     return res.sendFile(path.join(__dirname, 'index.html'));
   }
   return res.status(404).end();

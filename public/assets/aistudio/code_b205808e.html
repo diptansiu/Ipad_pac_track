@@ -1,0 +1,3151 @@
+<!DOCTYPE html><html lang="en" data-theme="tactical-hud" data-tier="desktop" data-browser="chrome" data-device="desktop"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AETHER // Real-Time Network Tracker &amp; Telemetry HUD</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&amp;family=Space+Grotesk:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <style data-stitch-css-vh="071f5cf66866cd47===
+    /* ==========================================================================
+       1. DESIGN TOKENS &amp; BROWSER-AWARE MICRO-TUNING
+       ========================================================================== */
+    :root {
+      --bg-obsidian: #05070B;
+      --bg-elevated: #0A0E17;
+      --bg-glass: rgba(11, 16, 26, 0.74);
+      --bg-glass-hover: rgba(16, 24, 38, 0.88);
+      --bg-glass-strong: rgba(8, 12, 20, 0.92);
+
+      --border-hairline: rgba(148, 163, 184, 0.14);
+      --border-accent: rgba(0, 240, 255, 0.28);
+      --border-glow: rgba(0, 240, 255, 0.45);
+
+      --text-primary: #F1F5F9;
+      --text-secondary: #94A3B8;
+      --text-muted: #8294AB;
+
+      /* Semantic Telemetry Accents */
+      --accent-cyan: #00F0FF;
+      --accent-emerald: #00E676;
+      --accent-amber: #FFB300;
+      --accent-crimson: #FF3B5C;
+
+      /* Browser-adaptive primary tint (tuned per browser) */
+      --browser-tint: #00F0FF;
+      --browser-tint-soft: rgba(0, 240, 255, 0.12);
+      --glass-blur: blur(14px);
+
+      /* Typography */
+      --font-sans: &#39;Space Grotesk&#39;, -apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, Roboto, sans-serif;
+      --font-mono: &#39;JetBrains Mono&#39;, ui-monospace, &#39;SFMono-Regular&#39;, Menlo, Monaco, Consolas, monospace;
+
+      /* Fluid clamp() scale */
+      --text-xs: clamp(0.68rem, 0.65rem + 0.15vw, 0.75rem);
+      --text-sm: clamp(0.76rem, 0.72rem + 0.2vw, 0.85rem);
+      --text-base: clamp(0.84rem, 0.8rem + 0.22vw, 0.95rem);
+      --text-lg: clamp(1rem, 0.92rem + 0.4vw, 1.2rem);
+      --text-xl: clamp(1.25rem, 1.05rem + 0.8vw, 1.75rem);
+      --text-metric: clamp(1.2rem, 1rem + 0.85vw, 1.75rem);
+
+      --radius-sm: 6px;
+      --radius-md: 10px;
+      --radius-lg: 14px;
+      --radius-pill: 999px;
+
+      --space-xs: 6px;
+      --space-sm: 10px;
+      --space-md: 14px;
+      --space-lg: 18px;
+      --hit-target: 36px;
+    }
+
+    /* Browser-Aware Accent &amp; Rendering Micro-Tuning */
+    html[data-browser=&#34;chrome&#34;] {
+      --browser-tint: #00F0FF;
+      --browser-tint-soft: rgba(0, 240, 255, 0.12);
+    }
+    html[data-browser=&#34;firefox&#34;] {
+      --browser-tint: #38BDF8;
+      --browser-tint-soft: rgba(56, 189, 248, 0.13);
+      --glass-blur: blur(10px); /* Lighter compositor blur for Gecko */
+    }
+    html[data-browser=&#34;safari&#34;] {
+      --browser-tint: #22D3EE;
+      --browser-tint-soft: rgba(34, 211, 238, 0.12);
+    }
+    html[data-browser=&#34;edge&#34;] {
+      --browser-tint: #00E5FF;
+      --browser-tint-soft: rgba(0, 229, 255, 0.14);
+    }
+    html[data-browser=&#34;brave&#34;] {
+      --browser-tint: #FF7A00;
+      --browser-tint-soft: rgba(255, 122, 0, 0.12);
+    }
+    html[data-browser=&#34;opera&#34;] {
+      --browser-tint: #FF4D6D;
+      --browser-tint-soft: rgba(255, 77, 109, 0.12);
+    }
+
+    /* Device-Aware Hit Target &amp; Density Tuning */
+    html[data-device=&#34;mobile&#34;] {
+      --hit-target: 44px;
+      --glass-blur: blur(8px); /* Throttled GPU blur on mobile */
+    }
+    html[data-device=&#34;tablet&#34;] {
+      --hit-target: 42px;
+    }
+
+    /* ==========================================================================
+       2. RESET, BASE &amp; TACTICAL BACKGROUND TEXTURE
+       ========================================================================== */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    [hidden] { display: none !important; }
+
+    html, body {
+      min-height: 100vh;
+      background-color: var(--bg-obsidian);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: var(--text-base);
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    /* Subtle tactical grid + scanline overlay */
+    body::before {
+      content: &#34;&#34;;
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      background-image:
+        linear-gradient(rgba(0, 240, 255, 0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0, 240, 255, 0.03) 1px, transparent 1px);
+      background-size: 36px 36px;
+    }
+
+    body::after {
+      content: &#34;&#34;;
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      background: repeating-linear-gradient(
+        to bottom,
+        rgba(255, 255, 255, 0.012) 0px,
+        rgba(255, 255, 255, 0.012) 1px,
+        transparent 1px,
+        transparent 3px
+      );
+    }
+
+    .mono {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--accent-cyan);
+      outline-offset: 2px;
+    }
+
+    /* ==========================================================================
+       3. APP SHELL &amp; CONTAINER QUERY ROOT
+       ========================================================================== */
+    .hud-viewport-frame {
+      position: relative;
+      z-index: 1;
+      min-height: 100vh;
+      width: 100%;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      transition: max-width 280ms cubic-bezier(0.22, 1, 0.36, 1);
+      container-type: inline-size;
+      container-name: hud-root;
+    }
+
+    /* When user simulates a specific tier width in the Simulation Switcher */
+    .hud-viewport-frame[data-sim-width=&#34;ultra-wide&#34;] { max-width: 1600px; }
+    .hud-viewport-frame[data-sim-width=&#34;desktop&#34;]    { max-width: 1260px; border-inline: 1px solid var(--border-accent); }
+    .hud-viewport-frame[data-sim-width=&#34;tablet&#34;]     { max-width: 820px;  border-inline: 1px solid var(--border-accent); }
+    .hud-viewport-frame[data-sim-width=&#34;compact&#34;]    { max-width: 480px;  border-inline: 1px solid var(--border-accent); }
+    .hud-viewport-frame[data-sim-width=&#34;micro&#34;]      { max-width: 340px;  border-inline: 1px solid var(--border-accent); margin-block: 16px; min-height: auto; border-radius: var(--radius-lg); }
+
+    /* ==========================================================================
+       4. TOP TELEMETRY HEADER &amp; ACTIVE LAYOUT MODE INDICATOR
+       ========================================================================== */
+    .hud-header {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-sm);
+      padding: 10px var(--space-md);
+      background: var(--bg-glass-strong);
+      backdrop-filter: var(--glass-blur);
+      -webkit-backdrop-filter: var(--glass-blur);
+      border-bottom: 1px solid var(--border-hairline);
+    }
+
+    .brand-cluster {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .status-beacon {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--accent-emerald);
+      box-shadow: 0 0 10px var(--accent-emerald);
+      flex-shrink: 0;
+      animation: beacon-pulse 2.2s ease-in-out infinite;
+    }
+
+    .status-beacon[data-state=&#34;warn&#34;] {
+      background: var(--accent-amber);
+      box-shadow: 0 0 10px var(--accent-amber);
+    }
+    .status-beacon[data-state=&#34;offline&#34;] {
+      background: var(--accent-crimson);
+      box-shadow: 0 0 12px var(--accent-crimson);
+      animation: none;
+    }
+
+    @keyframes beacon-pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.85); }
+    }
+
+    .brand-title {
+      font-size: var(--text-lg);
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    .brand-sub {
+      font-size: var(--text-xs);
+      color: var(--text-secondary);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    /* Active Layout Mode HUD Indicator */
+    .layout-mode-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 11px;
+      border-radius: var(--radius-pill);
+      background: var(--browser-tint-soft);
+      border: 1px solid var(--border-accent);
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: var(--text-xs);
+      color: var(--browser-tint);
+      letter-spacing: 0.05em;
+      white-space: nowrap;
+      transition: background-color 220ms ease, border-color 220ms ease, transform 220ms ease;
+    }
+
+    .layout-mode-pill.is-shifting {
+      animation: layout-flash 520ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    @keyframes layout-flash {
+      0% { box-shadow: 0 0 0 0 rgba(0, 240, 255, 0.65); transform: scale(1.04); }
+      100% { box-shadow: 0 0 0 12px rgba(0, 240, 255, 0); transform: scale(1); }
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    /* Tactical Buttons &amp; Segmented Controls */
+    .hud-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: var(--hit-target);
+      padding: 0 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-hairline);
+      background: rgba(15, 23, 42, 0.7);
+      color: var(--text-primary);
+      font-family: var(--font-mono);
+      font-size: var(--text-xs);
+      font-weight: 500;
+      letter-spacing: 0.04em;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: border-color 160ms ease, background-color 160ms ease, color 160ms ease;
+    }
+
+    .hud-btn:hover {
+      background: var(--bg-glass-hover);
+      border-color: var(--border-accent);
+    }
+
+    .hud-btn[aria-pressed=&#34;true&#34;],
+    .hud-btn.is-active {
+      background: var(--browser-tint-soft);
+      border-color: var(--browser-tint);
+      color: var(--browser-tint);
+    }
+
+    .hud-btn--sim {
+      border-color: rgba(255, 179, 0, 0.38);
+      color: var(--accent-amber);
+    }
+
+    /* ==========================================================================
+       5. 3-LAYER ADAPTIVE WORKSPACE GRID (5 FLUID TIERS)
+       ========================================================================== */
+    .hud-body {
+      flex: 1;
+      display: flex;
+      min-height: 0;
+      position: relative;
+    }
+
+    /* Desktop Left Tactical Rail (Visible on Desktop &amp; Ultra-Wide) */
+    .tactical-rail {
+      width: 64px;
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      padding: 14px 8px;
+      background: rgba(7, 10, 17, 0.85);
+      border-right: 1px solid var(--border-hairline);
+    }
+
+    .rail-btn {
+      width: 44px;
+      height: 44px;
+      border-radius: var(--radius-md);
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-secondary);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      font-family: var(--font-mono);
+      font-size: 9px;
+      letter-spacing: 0.04em;
+      cursor: pointer;
+      transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
+    }
+
+    .rail-btn:hover {
+      color: var(--text-primary);
+      background: rgba(255, 255, 255, 0.04);
+    }
+
+    .rail-btn.is-active {
+      color: var(--browser-tint);
+      background: var(--browser-tint-soft);
+      border-color: var(--border-accent);
+    }
+
+    .rail-btn svg {
+      width: 18px;
+      height: 18px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 1.8;
+    }
+
+    /* Main Grid Container */
+    .hud-grid {
+      flex: 1;
+      padding: var(--space-md);
+      display: grid;
+      gap: var(--space-md);
+      align-content: start;
+      /* Default: Standard Desktop (1024px - 1500px) */
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      grid-template-areas:
+        &#34;kpi       kpi       kpi       kpi       kpi       kpi       kpi       kpi       health    health    health    health&#34;
+        &#34;wave      wave      wave      wave      wave      wave      wave      wave      health    health    health    health&#34;
+        &#34;topology  topology  topology  topology  topology  topology  logs      logs      logs      logs      logs      logs&#34;
+        &#34;env       env       env       env       env       env       env       env       env       env       env       env&#34;;
+    }
+
+    /* Panel Area Assignments */
+    .panel-kpi      { grid-area: kpi; }
+    .panel-health   { grid-area: health; }
+    .panel-wave     { grid-area: wave; }
+    .panel-topology { grid-area: topology; }
+    .panel-logs     { grid-area: logs; }
+    .panel-env      { grid-area: env; }
+
+    /* TIER 1: ULTRA-WIDE (&gt; 1500px) */
+    @container hud-root (min-width: 1500px) {
+      .hud-grid {
+        grid-template-columns: repeat(12, minmax(0, 1fr));
+        grid-template-areas:
+          &#34;kpi       kpi       kpi       kpi       kpi       kpi       kpi       kpi       kpi       health    health    health&#34;
+          &#34;wave      wave      wave      wave      wave      wave      topology  topology  topology  health    health    health&#34;
+          &#34;logs      logs      logs      logs      logs      logs      logs      env       env       env       env       env&#34;;
+      }
+    }
+
+    /* TIER 3: SPLIT-SCREEN / TABLET (640px - 1023px) */
+    @container hud-root (max-width: 1023px) {
+      .tactical-rail {
+        display: none;
+      }
+      .hud-grid {
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        grid-template-areas:
+          &#34;kpi      kpi      kpi      kpi      kpi      kpi&#34;
+          &#34;health   health   health   wave     wave     wave&#34;
+          &#34;topology topology topology topology topology topology&#34;
+          &#34;logs     logs     logs     logs     logs     logs&#34;
+          &#34;env      env      env      env      env      env&#34;;
+      }
+      .brand-sub { display: none; }
+    }
+
+    /* TIER 4: COMPACT / NARROW TAB (380px - 639px) */
+    @container hud-root (max-width: 639px) {
+      .hud-grid {
+        grid-template-columns: 1fr;
+        grid-template-areas:
+          &#34;kpi&#34;
+          &#34;wave&#34;
+          &#34;health&#34;
+          &#34;topology&#34;
+          &#34;logs&#34;
+          &#34;env&#34;;
+        padding: var(--space-sm);
+        padding-bottom: 76px; /* Room for bottom command dock */
+        gap: var(--space-sm);
+      }
+      .header-actions .btn-label-hide-compact {
+        display: none;
+      }
+    }
+
+    /* TIER 5: MICRO / MINI-WIDGET (&lt; 380px) */
+    @container hud-root (max-width: 379px) {
+      .hud-header {
+        padding: 8px 10px;
+      }
+      .brand-title {
+        font-size: 0.85rem;
+      }
+      .layout-mode-pill,
+      .btn-hide-micro {
+        display: none !important;
+      }
+      .hud-grid {
+        grid-template-columns: 1fr;
+        grid-template-areas: &#34;micro&#34;;
+        padding: 10px;
+        padding-bottom: 12px;
+      }
+      .panel-kpi, .panel-health, .panel-wave, .panel-topology, .panel-logs, .panel-env {
+        display: none !important;
+      }
+      .panel-micro {
+        display: flex !important;
+      }
+      .mobile-dock {
+        display: none !important;
+      }
+    }
+
+    /* ==========================================================================
+       6. GLASS TELEMETRY PANELS &amp; KPI STRIP
+       ========================================================================== */
+    .hud-panel {
+      background: var(--bg-glass);
+      backdrop-filter: var(--glass-blur);
+      -webkit-backdrop-filter: var(--glass-blur);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-md);
+      padding: var(--space-md);
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-sm);
+      min-width: 0;
+      position: relative;
+      overflow: hidden;
+      transition: border-color 220ms ease, box-shadow 220ms ease;
+    }
+
+    .hud-panel:hover {
+      border-color: rgba(0, 240, 255, 0.24);
+    }
+
+    .panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .panel-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .panel-title {
+      font-size: var(--text-sm);
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-primary);
+    }
+
+    .panel-tag {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      padding: 2px 7px;
+      border-radius: var(--radius-sm);
+      background: rgba(148, 163, 184, 0.1);
+      color: var(--text-secondary);
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+    }
+
+    .panel-tag[data-source=&#34;live&#34;] {
+      background: rgba(0, 230, 118, 0.12);
+      color: var(--accent-emerald);
+      border: 1px solid rgba(0, 230, 118, 0.26);
+    }
+
+    .panel-tag[data-source=&#34;sim&#34;] {
+      background: rgba(255, 179, 0, 0.12);
+      color: var(--accent-amber);
+      border: 1px solid rgba(255, 179, 0, 0.26);
+    }
+
+    /* KPI Telemetry Strip */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: var(--space-sm);
+    }
+
+    @container hud-root (max-width: 720px) {
+      .kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    .kpi-card {
+      background: rgba(5, 8, 14, 0.65);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-sm);
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .kpi-label {
+      font-size: var(--text-xs);
+      color: var(--text-secondary);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .kpi-value {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: var(--text-metric);
+      font-weight: 700;
+      line-height: 1.1;
+      color: var(--text-primary);
+    }
+
+    .kpi-value.is-cyan    { color: var(--accent-cyan); }
+    .kpi-value.is-emerald { color: var(--accent-emerald); }
+    .kpi-value.is-amber   { color: var(--accent-amber); }
+    .kpi-value.is-crimson { color: var(--accent-crimson); }
+
+    .kpi-sub {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    /* ==========================================================================
+       7. WAVEFORM CANVAS &amp; HEALTH GAUGE
+       ========================================================================== */
+    .canvas-stage {
+      position: relative;
+      width: 100%;
+      height: 210px;
+      border-radius: var(--radius-sm);
+      background: rgba(4, 6, 10, 0.8);
+      border: 1px solid var(--border-hairline);
+      overflow: hidden;
+    }
+
+    @container hud-root (max-width: 639px) {
+      .canvas-stage {
+        height: 165px;
+      }
+    }
+
+    .canvas-stage canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .wave-hover-readout {
+      position: absolute;
+      top: 8px;
+      right: 10px;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 11px;
+      color: var(--accent-cyan);
+      background: rgba(5, 7, 11, 0.85);
+      padding: 3px 8px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-accent);
+      pointer-events: none;
+    }
+
+    .segmented-group {
+      display: inline-flex;
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-sm);
+      overflow: hidden;
+      background: rgba(5, 7, 11, 0.6);
+    }
+
+    .seg-btn {
+      min-height: 28px;
+      padding: 0 10px;
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      cursor: pointer;
+      transition: background-color 150ms ease, color 150ms ease;
+    }
+
+    .seg-btn.is-active {
+      background: var(--browser-tint-soft);
+      color: var(--browser-tint);
+    }
+
+    /* Health Ring Gauge */
+    .health-layout {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      flex: 1;
+    }
+
+    .gauge-wrap {
+      position: relative;
+      width: 168px;
+      height: 168px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .gauge-svg {
+      width: 100%;
+      height: 100%;
+      transform: rotate(-90deg);
+    }
+
+    .gauge-track {
+      fill: none;
+      stroke: rgba(148, 163, 184, 0.12);
+      stroke-width: 10;
+    }
+
+    .gauge-arc {
+      fill: none;
+      stroke: var(--accent-emerald);
+      stroke-width: 10;
+      stroke-linecap: round;
+      stroke-dasharray: 408.4;
+      stroke-dashoffset: 40;
+      transition: stroke-dashoffset 450ms cubic-bezier(0.22, 1, 0.36, 1), stroke 300ms ease;
+    }
+
+    .gauge-center {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+    }
+
+    .gauge-score {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 2rem;
+      font-weight: 700;
+      line-height: 1;
+    }
+
+    .gauge-label {
+      font-size: 10px;
+      color: var(--text-secondary);
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      margin-top: 4px;
+    }
+
+    .health-breakdown {
+      width: 100%;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .mini-stat {
+      background: rgba(5, 8, 14, 0.65);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-sm);
+      padding: 8px;
+      text-align: center;
+    }
+
+    .mini-stat-label {
+      font-size: 10px;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .mini-stat-val {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: var(--text-sm);
+      font-weight: 600;
+      margin-top: 2px;
+    }
+
+    /* ==========================================================================
+       8. TOPOLOGY VISUALIZER &amp; LIVE PACKET LOG STREAM
+       ========================================================================== */
+    .topology-stage {
+      height: 220px;
+    }
+
+    .log-controls {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .log-stream {
+      height: 220px;
+      overflow-y: auto;
+      background: rgba(4, 6, 10, 0.85);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-sm);
+      padding: 8px;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .log-row {
+      display: grid;
+      grid-template-columns: 70px 48px 1fr 64px;
+      gap: 8px;
+      align-items: center;
+      padding: 4px 6px;
+      border-radius: 4px;
+      background: rgba(255, 255, 255, 0.02);
+      border-left: 2px solid transparent;
+    }
+
+    .log-row[data-proto=&#34;TCP&#34;]  { border-left-color: var(--accent-cyan); }
+    .log-row[data-proto=&#34;UDP&#34;]  { border-left-color: var(--accent-emerald); }
+    .log-row[data-proto=&#34;DNS&#34;]  { border-left-color: #A78BFA; }
+    .log-row[data-proto=&#34;WARN&#34;] { border-left-color: var(--accent-amber); background: rgba(255, 179, 0, 0.06); }
+    .log-row[data-proto=&#34;ERR&#34;]  { border-left-color: var(--accent-crimson); background: rgba(255, 59, 92, 0.08); }
+
+    .log-time { color: var(--text-muted); }
+    .log-proto { font-weight: 600; color: var(--text-primary); }
+    .log-msg { color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .log-size { text-align: right; color: var(--accent-cyan); }
+
+    /* ==========================================================================
+       9. ENVIRONMENT &amp; DIAGNOSTICS PANEL (COLLAPSIBLE / ADAPTIVE)
+       ========================================================================== */
+    .env-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 8px;
+    }
+
+    .env-item {
+      background: rgba(5, 8, 14, 0.65);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-sm);
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .env-key {
+      font-size: 10px;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .env-val {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: var(--text-xs);
+      color: var(--text-primary);
+    }
+
+    .api-matrix {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 4px;
+    }
+
+    .api-chip {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      padding: 3px 8px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-hairline);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .api-chip.is-ok {
+      border-color: rgba(0, 230, 118, 0.3);
+      color: var(--accent-emerald);
+      background: rgba(0, 230, 118, 0.08);
+    }
+
+    .api-chip.is-no {
+      border-color: rgba(255, 179, 0, 0.3);
+      color: var(--accent-amber);
+      background: rgba(255, 179, 0, 0.08);
+    }
+
+    /* ==========================================================================
+       10. MICRO / MINI-WIDGET (&lt; 380px) &amp; MOBILE BOTTOM DOCK (380px - 639px)
+       ========================================================================== */
+    .panel-micro {
+      display: none;
+      grid-area: micro;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .micro-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .micro-spark {
+      width: 100%;
+      height: 46px;
+      background: rgba(4, 6, 10, 0.85);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-sm);
+    }
+
+    .mobile-dock {
+      display: none;
+    }
+
+    @container hud-root (max-width: 639px) {
+      .mobile-dock {
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        z-index: 40;
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        background: var(--bg-glass-strong);
+        backdrop-filter: var(--glass-blur);
+        -webkit-backdrop-filter: var(--glass-blur);
+        border-top: 1px solid var(--border-accent);
+        padding: 6px 8px;
+        gap: 6px;
+      }
+
+      .dock-btn {
+        min-height: 44px;
+        border: 1px solid transparent;
+        border-radius: var(--radius-sm);
+        background: transparent;
+        color: var(--text-secondary);
+        font-family: var(--font-mono);
+        font-size: 11px;
+        cursor: pointer;
+      }
+
+      .dock-btn.is-active {
+        color: var(--browser-tint);
+        background: var(--browser-tint-soft);
+        border-color: var(--border-accent);
+      }
+
+      /* Compact tab filtering on mobile */
+      .hud-grid[data-mobile-tab=&#34;overview&#34;] .panel-topology,
+      .hud-grid[data-mobile-tab=&#34;overview&#34;] .panel-logs,
+      .hud-grid[data-mobile-tab=&#34;overview&#34;] .panel-env { display: none; }
+
+      .hud-grid[data-mobile-tab=&#34;topology&#34;] .panel-kpi,
+      .hud-grid[data-mobile-tab=&#34;topology&#34;] .panel-wave,
+      .hud-grid[data-mobile-tab=&#34;topology&#34;] .panel-health,
+      .hud-grid[data-mobile-tab=&#34;topology&#34;] .panel-logs,
+      .hud-grid[data-mobile-tab=&#34;topology&#34;] .panel-env { display: none; }
+
+      .hud-grid[data-mobile-tab=&#34;logs&#34;] .panel-kpi,
+      .hud-grid[data-mobile-tab=&#34;logs&#34;] .panel-wave,
+      .hud-grid[data-mobile-tab=&#34;logs&#34;] .panel-health,
+      .hud-grid[data-mobile-tab=&#34;logs&#34;] .panel-topology,
+      .hud-grid[data-mobile-tab=&#34;logs&#34;] .panel-env { display: none; }
+
+      .hud-grid[data-mobile-tab=&#34;system&#34;] .panel-kpi,
+      .hud-grid[data-mobile-tab=&#34;system&#34;] .panel-wave,
+      .hud-grid[data-mobile-tab=&#34;system&#34;] .panel-health,
+      .hud-grid[data-mobile-tab=&#34;system&#34;] .panel-topology,
+      .hud-grid[data-mobile-tab=&#34;system&#34;] .panel-logs { display: none; }
+    }
+
+    /* ==========================================================================
+       11. SIMULATION SWITCHER DRAWER
+       ========================================================================== */
+    .sim-drawer {
+      position: fixed;
+      top: 58px;
+      right: 16px;
+      z-index: 60;
+      width: min(360px, calc(100vw - 32px));
+      background: var(--bg-glass-strong);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--border-accent);
+      border-radius: var(--radius-lg);
+      padding: 16px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.75);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .sim-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .sim-label {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .sim-options {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    /* ==========================================================================
+       12. REDUCED MOTION SUPPORT
+       ========================================================================== */
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+  ">
+    /* ==========================================================================
+       1. DESIGN TOKENS & BROWSER-AWARE MICRO-TUNING
+       ========================================================================== */
+    :root {
+      --bg-obsidian: #05070B;
+      --bg-elevated: #0A0E17;
+      --bg-glass: rgba(11, 16, 26, 0.74);
+      --bg-glass-hover: rgba(16, 24, 38, 0.88);
+      --bg-glass-strong: rgba(8, 12, 20, 0.92);
+
+      --border-hairline: rgba(148, 163, 184, 0.14);
+      --border-accent: rgba(0, 240, 255, 0.28);
+      --border-glow: rgba(0, 240, 255, 0.45);
+
+      --text-primary: #F1F5F9;
+      --text-secondary: #94A3B8;
+      --text-muted: #8294AB;
+
+      /* Semantic Telemetry Accents */
+      --accent-cyan: #00F0FF;
+      --accent-emerald: #00E676;
+      --accent-amber: #FFB300;
+      --accent-crimson: #FF3B5C;
+
+      /* Browser-adaptive primary tint (tuned per browser) */
+      --browser-tint: #00F0FF;
+      --browser-tint-soft: rgba(0, 240, 255, 0.12);
+      --glass-blur: blur(14px);
+
+      /* Typography */
+      --font-sans: 'Space Grotesk', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace;
+
+      /* Fluid clamp() scale */
+      --text-xs: clamp(0.68rem, 0.65rem + 0.15vw, 0.75rem);
+      --text-sm: clamp(0.76rem, 0.72rem + 0.2vw, 0.85rem);
+      --text-base: clamp(0.84rem, 0.8rem + 0.22vw, 0.95rem);
+      --text-lg: clamp(1rem, 0.92rem + 0.4vw, 1.2rem);
+      --text-xl: clamp(1.25rem, 1.05rem + 0.8vw, 1.75rem);
+      --text-metric: clamp(1.2rem, 1rem + 0.85vw, 1.75rem);
+
+      --radius-sm: 6px;
+      --radius-md: 10px;
+      --radius-lg: 14px;
+      --radius-pill: 999px;
+
+      --space-xs: 6px;
+      --space-sm: 10px;
+      --space-md: 14px;
+      --space-lg: 18px;
+      --hit-target: 36px;
+    }
+
+    /* Browser-Aware Accent & Rendering Micro-Tuning */
+    html[data-browser="chrome"] {
+      --browser-tint: #00F0FF;
+      --browser-tint-soft: rgba(0, 240, 255, 0.12);
+    }
+    html[data-browser="firefox"] {
+      --browser-tint: #38BDF8;
+      --browser-tint-soft: rgba(56, 189, 248, 0.13);
+      --glass-blur: blur(10px); /* Lighter compositor blur for Gecko */
+    }
+    html[data-browser="safari"] {
+      --browser-tint: #22D3EE;
+      --browser-tint-soft: rgba(34, 211, 238, 0.12);
+    }
+    html[data-browser="edge"] {
+      --browser-tint: #00E5FF;
+      --browser-tint-soft: rgba(0, 229, 255, 0.14);
+    }
+    html[data-browser="brave"] {
+      --browser-tint: #FF7A00;
+      --browser-tint-soft: rgba(255, 122, 0, 0.12);
+    }
+    html[data-browser="opera"] {
+      --browser-tint: #FF4D6D;
+      --browser-tint-soft: rgba(255, 77, 109, 0.12);
+    }
+
+    /* Device-Aware Hit Target & Density Tuning */
+    html[data-device="mobile"] {
+      --hit-target: 44px;
+      --glass-blur: blur(8px); /* Throttled GPU blur on mobile */
+    }
+    html[data-device="tablet"] {
+      --hit-target: 42px;
+    }
+
+    /* ==========================================================================
+       2. RESET, BASE & TACTICAL BACKGROUND TEXTURE
+       ========================================================================== */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    [hidden] { display: none !important; }
+
+    html, body {
+      min-height: 1024px;
+      background-color: var(--bg-obsidian);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: var(--text-base);
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    /* Subtle tactical grid + scanline overlay */
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      background-image:
+        linear-gradient(rgba(0, 240, 255, 0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0, 240, 255, 0.03) 1px, transparent 1px);
+      background-size: 36px 36px;
+    }
+
+    body::after {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      background: repeating-linear-gradient(
+        to bottom,
+        rgba(255, 255, 255, 0.012) 0px,
+        rgba(255, 255, 255, 0.012) 1px,
+        transparent 1px,
+        transparent 3px
+      );
+    }
+
+    .mono {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--accent-cyan);
+      outline-offset: 2px;
+    }
+
+    /* ==========================================================================
+       3. APP SHELL & CONTAINER QUERY ROOT
+       ========================================================================== */
+    .hud-viewport-frame {
+      position: relative;
+      z-index: 1;
+      min-height: 1024px;
+      width: 100%;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      transition: max-width 280ms cubic-bezier(0.22, 1, 0.36, 1);
+      container-type: inline-size;
+      container-name: hud-root;
+    }
+
+    /* When user simulates a specific tier width in the Simulation Switcher */
+    .hud-viewport-frame[data-sim-width="ultra-wide"] { max-width: 1600px; }
+    .hud-viewport-frame[data-sim-width="desktop"]    { max-width: 1260px; border-inline: 1px solid var(--border-accent); }
+    .hud-viewport-frame[data-sim-width="tablet"]     { max-width: 820px;  border-inline: 1px solid var(--border-accent); }
+    .hud-viewport-frame[data-sim-width="compact"]    { max-width: 480px;  border-inline: 1px solid var(--border-accent); }
+    .hud-viewport-frame[data-sim-width="micro"]      { max-width: 340px;  border-inline: 1px solid var(--border-accent); margin-block: 16px; min-height: auto; border-radius: var(--radius-lg); }
+
+    /* ==========================================================================
+       4. TOP TELEMETRY HEADER & ACTIVE LAYOUT MODE INDICATOR
+       ========================================================================== */
+    .hud-header {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-sm);
+      padding: 10px var(--space-md);
+      background: var(--bg-glass-strong);
+      backdrop-filter: var(--glass-blur);
+      -webkit-backdrop-filter: var(--glass-blur);
+      border-bottom: 1px solid var(--border-hairline);
+    }
+
+    .brand-cluster {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .status-beacon {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--accent-emerald);
+      box-shadow: 0 0 10px var(--accent-emerald);
+      flex-shrink: 0;
+      animation: beacon-pulse 2.2s ease-in-out infinite;
+    }
+
+    .status-beacon[data-state="warn"] {
+      background: var(--accent-amber);
+      box-shadow: 0 0 10px var(--accent-amber);
+    }
+    .status-beacon[data-state="offline"] {
+      background: var(--accent-crimson);
+      box-shadow: 0 0 12px var(--accent-crimson);
+      animation: none;
+    }
+
+    @keyframes beacon-pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.85); }
+    }
+
+    .brand-title {
+      font-size: var(--text-lg);
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    .brand-sub {
+      font-size: var(--text-xs);
+      color: var(--text-secondary);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    /* Active Layout Mode HUD Indicator */
+    .layout-mode-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 11px;
+      border-radius: var(--radius-pill);
+      background: var(--browser-tint-soft);
+      border: 1px solid var(--border-accent);
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: var(--text-xs);
+      color: var(--browser-tint);
+      letter-spacing: 0.05em;
+      white-space: nowrap;
+      transition: background-color 220ms ease, border-color 220ms ease, transform 220ms ease;
+    }
+
+    .layout-mode-pill.is-shifting {
+      animation: layout-flash 520ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    @keyframes layout-flash {
+      0% { box-shadow: 0 0 0 0 rgba(0, 240, 255, 0.65); transform: scale(1.04); }
+      100% { box-shadow: 0 0 0 12px rgba(0, 240, 255, 0); transform: scale(1); }
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    /* Tactical Buttons & Segmented Controls */
+    .hud-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: var(--hit-target);
+      padding: 0 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-hairline);
+      background: rgba(15, 23, 42, 0.7);
+      color: var(--text-primary);
+      font-family: var(--font-mono);
+      font-size: var(--text-xs);
+      font-weight: 500;
+      letter-spacing: 0.04em;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: border-color 160ms ease, background-color 160ms ease, color 160ms ease;
+    }
+
+    .hud-btn:hover {
+      background: var(--bg-glass-hover);
+      border-color: var(--border-accent);
+    }
+
+    .hud-btn[aria-pressed="true"],
+    .hud-btn.is-active {
+      background: var(--browser-tint-soft);
+      border-color: var(--browser-tint);
+      color: var(--browser-tint);
+    }
+
+    .hud-btn--sim {
+      border-color: rgba(255, 179, 0, 0.38);
+      color: var(--accent-amber);
+    }
+
+    /* ==========================================================================
+       5. 3-LAYER ADAPTIVE WORKSPACE GRID (5 FLUID TIERS)
+       ========================================================================== */
+    .hud-body {
+      flex: 1;
+      display: flex;
+      min-height: 0;
+      position: relative;
+    }
+
+    /* Desktop Left Tactical Rail (Visible on Desktop & Ultra-Wide) */
+    .tactical-rail {
+      width: 64px;
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      padding: 14px 8px;
+      background: rgba(7, 10, 17, 0.85);
+      border-right: 1px solid var(--border-hairline);
+    }
+
+    .rail-btn {
+      width: 44px;
+      height: 44px;
+      border-radius: var(--radius-md);
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-secondary);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      font-family: var(--font-mono);
+      font-size: 9px;
+      letter-spacing: 0.04em;
+      cursor: pointer;
+      transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
+    }
+
+    .rail-btn:hover {
+      color: var(--text-primary);
+      background: rgba(255, 255, 255, 0.04);
+    }
+
+    .rail-btn.is-active {
+      color: var(--browser-tint);
+      background: var(--browser-tint-soft);
+      border-color: var(--border-accent);
+    }
+
+    .rail-btn svg {
+      width: 18px;
+      height: 18px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 1.8;
+    }
+
+    /* Main Grid Container */
+    .hud-grid {
+      flex: 1;
+      padding: var(--space-md);
+      display: grid;
+      gap: var(--space-md);
+      align-content: start;
+      /* Default: Standard Desktop (1024px - 1500px) */
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      grid-template-areas:
+        "kpi       kpi       kpi       kpi       kpi       kpi       kpi       kpi       health    health    health    health"
+        "wave      wave      wave      wave      wave      wave      wave      wave      health    health    health    health"
+        "topology  topology  topology  topology  topology  topology  logs      logs      logs      logs      logs      logs"
+        "env       env       env       env       env       env       env       env       env       env       env       env";
+    }
+
+    /* Panel Area Assignments */
+    .panel-kpi      { grid-area: kpi; }
+    .panel-health   { grid-area: health; }
+    .panel-wave     { grid-area: wave; }
+    .panel-topology { grid-area: topology; }
+    .panel-logs     { grid-area: logs; }
+    .panel-env      { grid-area: env; }
+
+    /* TIER 1: ULTRA-WIDE (> 1500px) */
+    @container hud-root (min-width: 1500px) {
+      .hud-grid {
+        grid-template-columns: repeat(12, minmax(0, 1fr));
+        grid-template-areas:
+          "kpi       kpi       kpi       kpi       kpi       kpi       kpi       kpi       kpi       health    health    health"
+          "wave      wave      wave      wave      wave      wave      topology  topology  topology  health    health    health"
+          "logs      logs      logs      logs      logs      logs      logs      env       env       env       env       env";
+      }
+    }
+
+    /* TIER 3: SPLIT-SCREEN / TABLET (640px - 1023px) */
+    @container hud-root (max-width: 1023px) {
+      .tactical-rail {
+        display: none;
+      }
+      .hud-grid {
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        grid-template-areas:
+          "kpi      kpi      kpi      kpi      kpi      kpi"
+          "health   health   health   wave     wave     wave"
+          "topology topology topology topology topology topology"
+          "logs     logs     logs     logs     logs     logs"
+          "env      env      env      env      env      env";
+      }
+      .brand-sub { display: none; }
+    }
+
+    /* TIER 4: COMPACT / NARROW TAB (380px - 639px) */
+    @container hud-root (max-width: 639px) {
+      .hud-grid {
+        grid-template-columns: 1fr;
+        grid-template-areas:
+          "kpi"
+          "wave"
+          "health"
+          "topology"
+          "logs"
+          "env";
+        padding: var(--space-sm);
+        padding-bottom: 76px; /* Room for bottom command dock */
+        gap: var(--space-sm);
+      }
+      .header-actions .btn-label-hide-compact {
+        display: none;
+      }
+    }
+
+    /* TIER 5: MICRO / MINI-WIDGET (< 380px) */
+    @container hud-root (max-width: 379px) {
+      .hud-header {
+        padding: 8px 10px;
+      }
+      .brand-title {
+        font-size: 0.85rem;
+      }
+      .layout-mode-pill,
+      .btn-hide-micro {
+        display: none !important;
+      }
+      .hud-grid {
+        grid-template-columns: 1fr;
+        grid-template-areas: "micro";
+        padding: 10px;
+        padding-bottom: 12px;
+      }
+      .panel-kpi, .panel-health, .panel-wave, .panel-topology, .panel-logs, .panel-env {
+        display: none !important;
+      }
+      .panel-micro {
+        display: flex !important;
+      }
+      .mobile-dock {
+        display: none !important;
+      }
+    }
+
+    /* ==========================================================================
+       6. GLASS TELEMETRY PANELS & KPI STRIP
+       ========================================================================== */
+    .hud-panel {
+      background: var(--bg-glass);
+      backdrop-filter: var(--glass-blur);
+      -webkit-backdrop-filter: var(--glass-blur);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-md);
+      padding: var(--space-md);
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-sm);
+      min-width: 0;
+      position: relative;
+      overflow: hidden;
+      transition: border-color 220ms ease, box-shadow 220ms ease;
+    }
+
+    .hud-panel:hover {
+      border-color: rgba(0, 240, 255, 0.24);
+    }
+
+    .panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .panel-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .panel-title {
+      font-size: var(--text-sm);
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-primary);
+    }
+
+    .panel-tag {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      padding: 2px 7px;
+      border-radius: var(--radius-sm);
+      background: rgba(148, 163, 184, 0.1);
+      color: var(--text-secondary);
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+    }
+
+    .panel-tag[data-source="live"] {
+      background: rgba(0, 230, 118, 0.12);
+      color: var(--accent-emerald);
+      border: 1px solid rgba(0, 230, 118, 0.26);
+    }
+
+    .panel-tag[data-source="sim"] {
+      background: rgba(255, 179, 0, 0.12);
+      color: var(--accent-amber);
+      border: 1px solid rgba(255, 179, 0, 0.26);
+    }
+
+    /* KPI Telemetry Strip */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: var(--space-sm);
+    }
+
+    @container hud-root (max-width: 720px) {
+      .kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    .kpi-card {
+      background: rgba(5, 8, 14, 0.65);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-sm);
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .kpi-label {
+      font-size: var(--text-xs);
+      color: var(--text-secondary);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .kpi-value {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: var(--text-metric);
+      font-weight: 700;
+      line-height: 1.1;
+      color: var(--text-primary);
+    }
+
+    .kpi-value.is-cyan    { color: var(--accent-cyan); }
+    .kpi-value.is-emerald { color: var(--accent-emerald); }
+    .kpi-value.is-amber   { color: var(--accent-amber); }
+    .kpi-value.is-crimson { color: var(--accent-crimson); }
+
+    .kpi-sub {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    /* ==========================================================================
+       7. WAVEFORM CANVAS & HEALTH GAUGE
+       ========================================================================== */
+    .canvas-stage {
+      position: relative;
+      width: 100%;
+      height: 210px;
+      border-radius: var(--radius-sm);
+      background: rgba(4, 6, 10, 0.8);
+      border: 1px solid var(--border-hairline);
+      overflow: hidden;
+    }
+
+    @container hud-root (max-width: 639px) {
+      .canvas-stage {
+        height: 165px;
+      }
+    }
+
+    .canvas-stage canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .wave-hover-readout {
+      position: absolute;
+      top: 8px;
+      right: 10px;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 11px;
+      color: var(--accent-cyan);
+      background: rgba(5, 7, 11, 0.85);
+      padding: 3px 8px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-accent);
+      pointer-events: none;
+    }
+
+    .segmented-group {
+      display: inline-flex;
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-sm);
+      overflow: hidden;
+      background: rgba(5, 7, 11, 0.6);
+    }
+
+    .seg-btn {
+      min-height: 28px;
+      padding: 0 10px;
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      cursor: pointer;
+      transition: background-color 150ms ease, color 150ms ease;
+    }
+
+    .seg-btn.is-active {
+      background: var(--browser-tint-soft);
+      color: var(--browser-tint);
+    }
+
+    /* Health Ring Gauge */
+    .health-layout {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      flex: 1;
+    }
+
+    .gauge-wrap {
+      position: relative;
+      width: 168px;
+      height: 168px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .gauge-svg {
+      width: 100%;
+      height: 100%;
+      transform: rotate(-90deg);
+    }
+
+    .gauge-track {
+      fill: none;
+      stroke: rgba(148, 163, 184, 0.12);
+      stroke-width: 10;
+    }
+
+    .gauge-arc {
+      fill: none;
+      stroke: var(--accent-emerald);
+      stroke-width: 10;
+      stroke-linecap: round;
+      stroke-dasharray: 408.4;
+      stroke-dashoffset: 40;
+      transition: stroke-dashoffset 450ms cubic-bezier(0.22, 1, 0.36, 1), stroke 300ms ease;
+    }
+
+    .gauge-center {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+    }
+
+    .gauge-score {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 2rem;
+      font-weight: 700;
+      line-height: 1;
+    }
+
+    .gauge-label {
+      font-size: 10px;
+      color: var(--text-secondary);
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      margin-top: 4px;
+    }
+
+    .health-breakdown {
+      width: 100%;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .mini-stat {
+      background: rgba(5, 8, 14, 0.65);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-sm);
+      padding: 8px;
+      text-align: center;
+    }
+
+    .mini-stat-label {
+      font-size: 10px;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .mini-stat-val {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: var(--text-sm);
+      font-weight: 600;
+      margin-top: 2px;
+    }
+
+    /* ==========================================================================
+       8. TOPOLOGY VISUALIZER & LIVE PACKET LOG STREAM
+       ========================================================================== */
+    .topology-stage {
+      height: 220px;
+    }
+
+    .log-controls {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .log-stream {
+      height: 220px;
+      overflow-y: auto;
+      background: rgba(4, 6, 10, 0.85);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-sm);
+      padding: 8px;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .log-row {
+      display: grid;
+      grid-template-columns: 70px 48px 1fr 64px;
+      gap: 8px;
+      align-items: center;
+      padding: 4px 6px;
+      border-radius: 4px;
+      background: rgba(255, 255, 255, 0.02);
+      border-left: 2px solid transparent;
+    }
+
+    .log-row[data-proto="TCP"]  { border-left-color: var(--accent-cyan); }
+    .log-row[data-proto="UDP"]  { border-left-color: var(--accent-emerald); }
+    .log-row[data-proto="DNS"]  { border-left-color: #A78BFA; }
+    .log-row[data-proto="WARN"] { border-left-color: var(--accent-amber); background: rgba(255, 179, 0, 0.06); }
+    .log-row[data-proto="ERR"]  { border-left-color: var(--accent-crimson); background: rgba(255, 59, 92, 0.08); }
+
+    .log-time { color: var(--text-muted); }
+    .log-proto { font-weight: 600; color: var(--text-primary); }
+    .log-msg { color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .log-size { text-align: right; color: var(--accent-cyan); }
+
+    /* ==========================================================================
+       9. ENVIRONMENT & DIAGNOSTICS PANEL (COLLAPSIBLE / ADAPTIVE)
+       ========================================================================== */
+    .env-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 8px;
+    }
+
+    .env-item {
+      background: rgba(5, 8, 14, 0.65);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-sm);
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .env-key {
+      font-size: 10px;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .env-val {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: var(--text-xs);
+      color: var(--text-primary);
+    }
+
+    .api-matrix {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 4px;
+    }
+
+    .api-chip {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      padding: 3px 8px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-hairline);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .api-chip.is-ok {
+      border-color: rgba(0, 230, 118, 0.3);
+      color: var(--accent-emerald);
+      background: rgba(0, 230, 118, 0.08);
+    }
+
+    .api-chip.is-no {
+      border-color: rgba(255, 179, 0, 0.3);
+      color: var(--accent-amber);
+      background: rgba(255, 179, 0, 0.08);
+    }
+
+    /* ==========================================================================
+       10. MICRO / MINI-WIDGET (< 380px) & MOBILE BOTTOM DOCK (380px - 639px)
+       ========================================================================== */
+    .panel-micro {
+      display: none;
+      grid-area: micro;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .micro-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .micro-spark {
+      width: 100%;
+      height: 46px;
+      background: rgba(4, 6, 10, 0.85);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-sm);
+    }
+
+    .mobile-dock {
+      display: none;
+    }
+
+    @container hud-root (max-width: 639px) {
+      .mobile-dock {
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        z-index: 40;
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        background: var(--bg-glass-strong);
+        backdrop-filter: var(--glass-blur);
+        -webkit-backdrop-filter: var(--glass-blur);
+        border-top: 1px solid var(--border-accent);
+        padding: 6px 8px;
+        gap: 6px;
+      }
+
+      .dock-btn {
+        min-height: 44px;
+        border: 1px solid transparent;
+        border-radius: var(--radius-sm);
+        background: transparent;
+        color: var(--text-secondary);
+        font-family: var(--font-mono);
+        font-size: 11px;
+        cursor: pointer;
+      }
+
+      .dock-btn.is-active {
+        color: var(--browser-tint);
+        background: var(--browser-tint-soft);
+        border-color: var(--border-accent);
+      }
+
+      /* Compact tab filtering on mobile */
+      .hud-grid[data-mobile-tab="overview"] .panel-topology,
+      .hud-grid[data-mobile-tab="overview"] .panel-logs,
+      .hud-grid[data-mobile-tab="overview"] .panel-env { display: none; }
+
+      .hud-grid[data-mobile-tab="topology"] .panel-kpi,
+      .hud-grid[data-mobile-tab="topology"] .panel-wave,
+      .hud-grid[data-mobile-tab="topology"] .panel-health,
+      .hud-grid[data-mobile-tab="topology"] .panel-logs,
+      .hud-grid[data-mobile-tab="topology"] .panel-env { display: none; }
+
+      .hud-grid[data-mobile-tab="logs"] .panel-kpi,
+      .hud-grid[data-mobile-tab="logs"] .panel-wave,
+      .hud-grid[data-mobile-tab="logs"] .panel-health,
+      .hud-grid[data-mobile-tab="logs"] .panel-topology,
+      .hud-grid[data-mobile-tab="logs"] .panel-env { display: none; }
+
+      .hud-grid[data-mobile-tab="system"] .panel-kpi,
+      .hud-grid[data-mobile-tab="system"] .panel-wave,
+      .hud-grid[data-mobile-tab="system"] .panel-health,
+      .hud-grid[data-mobile-tab="system"] .panel-topology,
+      .hud-grid[data-mobile-tab="system"] .panel-logs { display: none; }
+    }
+
+    /* ==========================================================================
+       11. SIMULATION SWITCHER DRAWER
+       ========================================================================== */
+    .sim-drawer {
+      position: fixed;
+      top: 58px;
+      right: 16px;
+      z-index: 60;
+      width: min(360px, calc(100vw - 32px));
+      background: var(--bg-glass-strong);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--border-accent);
+      border-radius: var(--radius-lg);
+      padding: 16px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.75);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .sim-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .sim-label {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .sim-options {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    /* ==========================================================================
+       12. REDUCED MOTION SUPPORT
+       ========================================================================== */
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="hud-root" class="hud-viewport-frame" data-sim-width="auto">
+    <!-- TOP TELEMETRY HEADER -->
+    <header class="hud-header" role="banner">
+      <div class="brand-cluster">
+        <span id="status-beacon" class="status-beacon" data-state="online" aria-hidden="true"></span>
+        <div>
+          <div class="brand-title">AETHER // NET-HUD</div>
+          <div class="brand-sub">Tactical Telemetry &amp; Adaptive Matrix</div>
+        </div>
+      </div>
+
+      <!-- Active Layout Mode Indicator -->
+      <div id="layout-mode-pill" class="layout-mode-pill" aria-live="polite" title="Live 3-Layer Adaptive Layout Mode">
+        <span id="mode-indicator-text">DESKTOP · CHROME · FINE</span>
+      </div>
+
+      <div class="header-actions">
+        <button id="btn-telemetry-mode" class="hud-btn" type="button" aria-pressed="false" title="Toggle between Live Browser APIs and Simulated Deep-Packet Mode">
+          <span id="telemetry-mode-label">LIVE API</span>
+        </button>
+        <button id="btn-probe-now" class="hud-btn btn-hide-micro" type="button" title="Run active RTT latency probe now">
+          PING PROBE
+        </button>
+        <button id="btn-sim-drawer" class="hud-btn hud-btn--sim btn-hide-micro" type="button" aria-expanded="false" aria-controls="sim-drawer">
+          <span class="btn-label-hide-compact">SIMULATE</span>
+          <span aria-hidden="true">⚙</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- SIMULATION SWITCHER DRAWER -->
+    <aside id="sim-drawer" class="sim-drawer" hidden aria-label="3-Layer Adaptive Layout Simulator">
+      <div class="panel-head">
+        <span class="panel-title">3-Layer Layout Simulator</span>
+        <button id="btn-sim-reset" class="hud-btn" type="button">RESET AUTO</button>
+      </div>
+
+      <div class="sim-group">
+        <span class="sim-label">Layer 1 · Browser Profile</span>
+        <div class="sim-options" data-sim-group="browser">
+          <button class="hud-btn is-active" data-val="auto" type="button">Auto</button>
+          <button class="hud-btn" data-val="chrome" type="button">Chrome</button>
+          <button class="hud-btn" data-val="firefox" type="button">Firefox</button>
+          <button class="hud-btn" data-val="safari" type="button">Safari</button>
+          <button class="hud-btn" data-val="edge" type="button">Edge</button>
+          <button class="hud-btn" data-val="brave" type="button">Brave</button>
+        </div>
+      </div>
+
+      <div class="sim-group">
+        <span class="sim-label">Layer 2 · Device Class</span>
+        <div class="sim-options" data-sim-group="device">
+          <button class="hud-btn is-active" data-val="auto" type="button">Auto</button>
+          <button class="hud-btn" data-val="desktop" type="button">Desktop</button>
+          <button class="hud-btn" data-val="tablet" type="button">Tablet</button>
+          <button class="hud-btn" data-val="mobile" type="button">Mobile</button>
+        </div>
+      </div>
+
+      <div class="sim-group">
+        <span class="sim-label">Layer 3 · Viewport Reflow Tier</span>
+        <div class="sim-options" data-sim-group="tier">
+          <button class="hud-btn is-active" data-val="auto" type="button">Auto</button>
+          <button class="hud-btn" data-val="ultra-wide" type="button">&gt;1500px</button>
+          <button class="hud-btn" data-val="desktop" type="button">1260px</button>
+          <button class="hud-btn" data-val="tablet" type="button">820px</button>
+          <button class="hud-btn" data-val="compact" type="button">480px</button>
+          <button class="hud-btn" data-val="micro" type="button">340px</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- MAIN WORKSPACE BODY -->
+    <div class="hud-body">
+      <!-- Desktop Left Tactical Rail -->
+      <nav class="tactical-rail" aria-label="Primary HUD Sections">
+        <button class="rail-btn is-active" data-scroll-target="panel-kpi" type="button" title="Telemetry Overview">
+          <svg viewBox="0 0 24 24"><path d="M3 12h4l3-7 4 14 3-7h4"></path></svg>
+          <span>HUD</span>
+        </button>
+        <button class="rail-btn" data-scroll-target="panel-topology" type="button" title="Network Topology">
+          <svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="2.5"></circle><circle cx="19" cy="6" r="2.5"></circle><circle cx="19" cy="18" r="2.5"></circle><path d="M7.3 11l9.4-4M7.3 13l9.4 4"></path></svg>
+          <span>NODES</span>
+        </button>
+        <button class="rail-btn" data-scroll-target="panel-logs" type="button" title="Packet Stream">
+          <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"></path></svg>
+          <span>LOGS</span>
+        </button>
+        <button class="rail-btn" data-scroll-target="panel-env" type="button" title="Environment &amp; APIs">
+          <svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"></rect><path d="M9 9h6v6H9z"></path></svg>
+          <span>ENV</span>
+        </button>
+      </nav>
+
+      <!-- ADAPTIVE BENTO / PRIORITY GRID -->
+      <main id="hud-grid" class="hud-grid" data-mobile-tab="overview">
+        <!-- MODULE 1: LIVE KPI STRIP -->
+        <section id="panel-kpi" class="hud-panel panel-kpi" aria-label="Core Network Metrics">
+          <div class="panel-head">
+            <div class="panel-title-wrap">
+              <h2 class="panel-title">Link Telemetry</h2>
+              <span id="kpi-source-tag" class="panel-tag" data-source="live">REAL API + PROBE</span>
+            </div>
+            <span id="link-effective-badge" class="panel-tag mono">LINK: --</span>
+          </div>
+
+          <div class="kpi-grid">
+            <div class="kpi-card">
+              <div class="kpi-label"><span>Status</span><span id="kpi-online-dot" class="mono">●</span></div>
+              <div id="kpi-status-val" class="kpi-value is-emerald">ONLINE</div>
+              <div id="kpi-status-sub" class="kpi-sub">navigator.onLine</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label"><span>Probe RTT</span><span>ms</span></div>
+              <div id="kpi-rtt-val" class="kpi-value is-cyan">--</div>
+              <div id="kpi-rtt-sub" class="kpi-sub">Jitter: -- ms</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label"><span>Downlink</span><span>Mbps</span></div>
+              <div id="kpi-downlink-val" class="kpi-value">--</div>
+              <div id="kpi-downlink-sub" class="kpi-sub">API: checking...</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label"><span>Asset Load</span><span>KB</span></div>
+              <div id="kpi-transfer-val" class="kpi-value">--</div>
+              <div id="kpi-transfer-sub" class="kpi-sub">0 resources</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- MODULE 2: CONNECTION HEALTH RING GAUGE -->
+        <section id="panel-health" class="hud-panel panel-health" aria-label="Connection Health Score">
+          <div class="panel-head">
+            <div class="panel-title-wrap">
+              <h2 class="panel-title">Health Matrix</h2>
+            </div>
+            <span id="health-state-tag" class="panel-tag" data-source="live">NOMINAL</span>
+          </div>
+
+          <div class="health-layout">
+            <div class="gauge-wrap">
+              <svg class="gauge-svg" viewBox="0 0 150 150" aria-hidden="true">
+                <circle class="gauge-track" cx="75" cy="75" r="65"></circle>
+                <circle id="health-gauge-arc" class="gauge-arc" cx="75" cy="75" r="65"></circle>
+              </svg>
+              <div class="gauge-center">
+                <span id="health-score-val" class="gauge-score is-emerald">98</span>
+                <span class="gauge-label">STABILITY</span>
+              </div>
+            </div>
+
+            <div class="health-breakdown">
+              <div class="mini-stat">
+                <div class="mini-stat-label">Latency</div>
+                <div id="health-lat-val" class="mini-stat-val">-- ms</div>
+              </div>
+              <div class="mini-stat">
+                <div class="mini-stat-label">Jitter</div>
+                <div id="health-jit-val" class="mini-stat-val">-- ms</div>
+              </div>
+              <div class="mini-stat">
+                <div class="mini-stat-label">Loss</div>
+                <div id="health-loss-val" class="mini-stat-val">0.0%</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- MODULE 3: LIVE ROLLING THROUGHPUT WAVEFORM -->
+        <section id="panel-wave" class="hud-panel panel-wave" aria-label="Throughput Waveform">
+          <div class="panel-head">
+            <div class="panel-title-wrap">
+              <h2 class="panel-title">Throughput Waveform</h2>
+              <span id="wave-source-tag" class="panel-tag" data-source="live">LIVE STREAM</span>
+            </div>
+            <div class="segmented-group" role="group" aria-label="Waveform Metric">
+              <button class="seg-btn is-active" data-wave-mode="download" type="button">DOWN</button>
+              <button class="seg-btn" data-wave-mode="upload" type="button">UP</button>
+              <button class="seg-btn" data-wave-mode="latency" type="button">RTT</button>
+            </div>
+          </div>
+          <div class="canvas-stage">
+            <canvas id="wave-canvas"></canvas>
+            <div id="wave-hover-readout" class="wave-hover-readout">AVG: -- | PEAK: --</div>
+          </div>
+        </section>
+
+        <!-- MODULE 4: DYNAMIC NETWORK TOPOLOGY -->
+        <section id="panel-topology" class="hud-panel panel-topology" aria-label="Network Topology Visualizer">
+          <div class="panel-head">
+            <div class="panel-title-wrap">
+              <h2 class="panel-title">Route Topology</h2>
+              <span class="panel-tag" data-source="sim">SIMULATED HOPS</span>
+            </div>
+            <span id="topology-hop-summary" class="panel-tag mono">5 HOPS · 0% LOSS</span>
+          </div>
+          <div class="canvas-stage topology-stage">
+            <canvas id="topology-canvas"></canvas>
+          </div>
+        </section>
+
+        <!-- MODULE 5: LIVE PACKET / EVENT LOG STREAM -->
+        <section id="panel-logs" class="hud-panel panel-logs" aria-label="Packet and Event Log">
+          <div class="panel-head">
+            <div class="panel-title-wrap">
+              <h2 class="panel-title">Packet &amp; Event Stream</h2>
+            </div>
+            <div class="log-controls">
+              <div class="segmented-group" role="group" aria-label="Log Filter">
+                <button class="seg-btn is-active" data-log-filter="ALL" type="button">ALL</button>
+                <button class="seg-btn" data-log-filter="TCP" type="button">TCP</button>
+                <button class="seg-btn" data-log-filter="UDP" type="button">UDP</button>
+                <button class="seg-btn" data-log-filter="DNS" type="button">DNS</button>
+                <button class="seg-btn" data-log-filter="WARN" type="button">WARN</button>
+              </div>
+              <button id="btn-log-pause" class="hud-btn" type="button" aria-pressed="false">PAUSE</button>
+              <button id="btn-log-clear" class="hud-btn" type="button">CLEAR</button>
+            </div>
+          </div>
+          <div id="log-stream" class="log-stream" role="log" aria-live="off"></div>
+        </section>
+
+        <!-- MODULE 6: ENVIRONMENT & DIAGNOSTICS PANEL -->
+        <section id="panel-env" class="hud-panel panel-env" aria-label="Environment and API Diagnostics">
+          <div class="panel-head">
+            <div class="panel-title-wrap">
+              <h2 class="panel-title">Environment &amp; Browser Capabilities</h2>
+              <span id="env-browser-badge" class="panel-tag" data-source="live">DETECTED</span>
+            </div>
+            <button id="btn-toggle-env" class="hud-btn" type="button" aria-expanded="true">COLLAPSE</button>
+          </div>
+
+          <div id="env-collapsible-body">
+            <div class="env-grid">
+              <div class="env-item">
+                <span class="env-key">Browser / Engine</span>
+                <span id="env-browser-val" class="env-val">--</span>
+              </div>
+              <div class="env-item">
+                <span class="env-key">OS / Platform</span>
+                <span id="env-os-val" class="env-val">--</span>
+              </div>
+              <div class="env-item">
+                <span class="env-key">Device / Pointer</span>
+                <span id="env-device-val" class="env-val">--</span>
+              </div>
+              <div class="env-item">
+                <span class="env-key">Viewport / DPR</span>
+                <span id="env-viewport-val" class="env-val">--</span>
+              </div>
+              <div class="env-item">
+                <span class="env-key">Save-Data / Power</span>
+                <span id="env-power-val" class="env-val">--</span>
+              </div>
+            </div>
+
+            <div id="api-matrix" class="api-matrix" aria-label="Browser API Support Matrix"></div>
+          </div>
+        </section>
+
+        <!-- TIER 5: MICRO / MINI-WIDGET (< 380px) -->
+        <section id="panel-micro" class="hud-panel panel-micro" aria-label="Micro Telemetry Widget">
+          <div class="micro-row">
+            <div>
+              <div class="kpi-label">STATUS</div>
+              <div id="micro-status" class="mono" style="font-weight:700;color:var(--accent-emerald);">ONLINE</div>
+            </div>
+            <div style="text-align:right;">
+              <div class="kpi-label">LIVE PING</div>
+              <div id="micro-ping" class="mono" style="font-size:1.25rem;font-weight:700;color:var(--accent-cyan);">-- ms</div>
+            </div>
+          </div>
+          <canvas id="micro-spark-canvas" class="micro-spark"></canvas>
+          <div class="micro-row">
+            <span id="micro-mode-text" class="mono" style="font-size:11px;color:var(--text-secondary);">LIVE API</span>
+            <button id="btn-micro-toggle" class="hud-btn" type="button">SWITCH MODE</button>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <!-- MOBILE BOTTOM COMMAND DOCK (380px - 639px) -->
+    <nav class="mobile-dock" aria-label="Mobile HUD Navigation">
+      <button class="dock-btn is-active" data-mobile-nav="overview" type="button">OVERVIEW</button>
+      <button class="dock-btn" data-mobile-nav="topology" type="button">TOPOLOGY</button>
+      <button class="dock-btn" data-mobile-nav="logs" type="button">LOGS</button>
+      <button class="dock-btn" data-mobile-nav="system" type="button">SYSTEM</button>
+    </nav>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      /* ========================================================================
+         MODULE 1: ENVIRONMENT & RESIZE DETECTION ENGINE
+         ======================================================================== */
+      const EnvironmentEngine = {
+        detectBrowser() {
+          const ua = navigator.userAgent || '';
+          const uad = navigator.userAgentData;
+          let name = 'chrome';
+          let label = 'Chrome';
+          let engine = 'Blink';
+
+          if (navigator.brave && typeof navigator.brave.isBrave === 'function') {
+            name = 'brave';
+            label = 'Brave';
+          } else if (uad && Array.isArray(uad.brands)) {
+            const brands = uad.brands.map(b => b.brand.toLowerCase()).join(' ');
+            if (brands.includes('edg')) { name = 'edge'; label = 'Edge'; }
+            else if (brands.includes('opera') || brands.includes('opr')) { name = 'opera'; label = 'Opera'; }
+            else if (brands.includes('chromium') || brands.includes('chrome')) { name = 'chrome'; label = 'Chrome'; }
+          }
+
+          if (/Firefox\//i.test(ua)) {
+            name = 'firefox'; label = 'Firefox'; engine = 'Gecko';
+          } else if (/Edg\//i.test(ua)) {
+            name = 'edge'; label = 'Edge'; engine = 'Blink';
+          } else if (/OPR\//i.test(ua) || /Opera/i.test(ua)) {
+            name = 'opera'; label = 'Opera'; engine = 'Blink';
+          } else if (/Safari\//i.test(ua) && !/Chrome|Chromium|Edg|OPR/i.test(ua)) {
+            name = 'safari'; label = 'Safari'; engine = 'WebKit';
+          }
+
+          return { name, label, engine };
+        },
+
+        detectOS() {
+          const ua = navigator.userAgent || '';
+          const plat = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '';
+          if (/Win/i.test(plat) || /Windows/i.test(ua)) return 'Windows';
+          if (/Mac/i.test(plat) || /Macintosh/i.test(ua)) return /iPhone|iPad|iPod/i.test(ua) ? 'iOS' : 'macOS';
+          if (/Android/i.test(ua)) return 'Android';
+          if (/Linux/i.test(plat) || /Linux/i.test(ua)) return 'Linux';
+          return 'Unknown OS';
+        },
+
+        detectDevice(width) {
+          const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+          const touchPoints = navigator.maxTouchPoints || 0;
+          const pointer = coarse ? 'COARSE' : 'FINE';
+          let deviceClass = 'desktop';
+          if (width < 640 || (coarse && width < 768)) deviceClass = 'mobile';
+          else if (width < 1024 || (coarse && width >= 768)) deviceClass = 'tablet';
+          return { deviceClass, pointer, touchPoints, dpr: window.devicePixelRatio || 1 };
+        },
+
+        getTierFromWidth(width) {
+          if (width >= 1500) return 'ultra-wide';
+          if (width >= 1024) return 'desktop';
+          if (width >= 640)  return 'tablet';
+          if (width >= 380)  return 'compact';
+          return 'micro';
+        },
+
+        getCapabilities() {
+          const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+          return {
+            networkInfo: Boolean(conn),
+            perfObserver: typeof PerformanceObserver !== 'undefined',
+            userAgentData: Boolean(navigator.userAgentData),
+            battery: typeof navigator.getBattery === 'function',
+            reducedMotion: window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+          };
+        }
+      };
+
+      /* ========================================================================
+         MODULE 2: TELEMETRY & SIMULATION ENGINE
+         ======================================================================== */
+      const TelemetryEngine = {
+        mode: 'live', // 'live' | 'sim'
+        online: navigator.onLine,
+        rttHistory: [],
+        downHistory: [],
+        upHistory: [],
+        maxPoints: 64,
+        lastRtt: null,
+        jitter: 0,
+        packetLoss: 0,
+        totalTransferKB: 0,
+        resourceCount: 0,
+        batteryInfo: 'N/A',
+        logs: [],
+        logsPaused: false,
+        logFilter: 'ALL',
+
+        init(onUpdate) {
+          this.onUpdate = onUpdate;
+
+          // Seed initial history so graphs are immediately legible
+          for (let i = 0; i < this.maxPoints; i++) {
+            this.rttHistory.push(22 + Math.sin(i * 0.25) * 4);
+            this.downHistory.push(48 + Math.cos(i * 0.2) * 12);
+            this.upHistory.push(18 + Math.sin(i * 0.3) * 5);
+          }
+
+          window.addEventListener('online', () => {
+            this.online = true;
+            this.pushLog('TCP', 'Interface state transitioned to ONLINE', 'LINK');
+            this.probeLatency();
+            this.emit();
+          });
+
+          window.addEventListener('offline', () => {
+            this.online = false;
+            this.packetLoss = 100;
+            this.pushLog('ERR', 'Network interface disconnected (navigator.onLine = false)', 'DROP');
+            this.emit();
+          });
+
+          const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+          if (conn && typeof conn.addEventListener === 'function') {
+            conn.addEventListener('change', () => {
+              this.pushLog('TCP', `Link changed: ${conn.effectiveType || 'unknown'} · ${conn.downlink || '?'} Mbps`, 'API');
+              this.emit();
+            });
+          }
+
+          if (typeof navigator.getBattery === 'function') {
+            navigator.getBattery().then(b => {
+              const updateBat = () => {
+                this.batteryInfo = `${Math.round(b.level * 100)}%${b.charging ? ' CHG' : ''}`;
+                this.emit();
+              };
+              updateBat();
+              b.addEventListener('levelchange', updateBat);
+              b.addEventListener('chargingchange', updateBat);
+            }).catch(() => {});
+          }
+
+          this.initPerformanceObserver();
+          this.probeLatency();
+          this.startLoop();
+        },
+
+        initPerformanceObserver() {
+          const readResources = (entries) => {
+            let bytes = 0;
+            entries.forEach(entry => {
+              const size = entry.transferSize || entry.encodedBodySize || 0;
+              bytes += size;
+              this.resourceCount++;
+              const kb = (size / 1024).toFixed(1);
+              const name = (entry.name || '').split('/').pop().slice(0, 28) || 'resource';
+              this.pushLog('TCP', `GET ${name} (${Math.round(entry.duration)}ms)`, `${kb} KB`);
+            });
+            this.totalTransferKB += bytes / 1024;
+          };
+
+          try {
+            const existing = performance.getEntriesByType('resource');
+            if (existing && existing.length) readResources(existing);
+
+            if (typeof PerformanceObserver !== 'undefined') {
+              const obs = new PerformanceObserver((list) => {
+                readResources(list.getEntries());
+                this.emit();
+              });
+              obs.observe({ entryTypes: ['resource'] });
+            }
+          } catch (_) {
+            // Sandboxed or restricted context
+          }
+        },
+
+        async probeLatency() {
+          if (!navigator.onLine) {
+            this.online = false;
+            this.lastRtt = null;
+            this.emit();
+            return;
+          }
+
+          if (this.mode === 'sim') {
+            const simRtt = 18 + Math.random() * 14;
+            this.recordRtt(simRtt, 'SIM');
+            return;
+          }
+
+          const start = performance.now();
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 3000);
+          const isHttp = window.location.protocol === 'http:' || window.location.protocol === 'https:';
+          const target = isHttp
+            ? `${window.location.origin}/?_hud_ping=${Date.now()}`
+            : 'https://www.gstatic.com/generate_204';
+
+          try {
+            await fetch(target, {
+              method: 'HEAD',
+              mode: 'no-cors',
+              cache: 'no-store',
+              signal: controller.signal
+            });
+            clearTimeout(timer);
+            const rtt = Math.max(2, Math.round(performance.now() - start));
+            this.recordRtt(rtt, 'PROBE');
+          } catch (_) {
+            clearTimeout(timer);
+            const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+            const fallbackRtt = (conn && typeof conn.rtt === 'number' && conn.rtt > 0)
+              ? conn.rtt
+              : Math.round(16 + Math.random() * 10);
+            this.recordRtt(fallbackRtt, conn && conn.rtt ? 'CONN-API' : 'LOCAL-EST');
+          }
+        },
+
+        recordRtt(rtt, sourceTag) {
+          if (this.lastRtt !== null) {
+            const delta = Math.abs(rtt - this.lastRtt);
+            this.jitter = Math.round((this.jitter * 0.65) + (delta * 0.35));
+          }
+          this.lastRtt = Math.round(rtt);
+          this.rttHistory.push(this.lastRtt);
+          if (this.rttHistory.length > this.maxPoints) this.rttHistory.shift();
+
+          if (rtt > 140) {
+            this.pushLog('WARN', `Latency spike detected (${this.lastRtt}ms)`, sourceTag);
+          }
+          this.emit();
+        },
+
+        tick() {
+          if (document.hidden) return;
+          const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+          const baseDown = (this.mode === 'live' && conn && typeof conn.downlink === 'number' && conn.downlink > 0)
+            ? conn.downlink * 10
+            : 65;
+
+          const nextDown = this.online
+            ? Math.max(4, baseDown + (Math.random() - 0.48) * 18)
+            : 0;
+          const nextUp = this.online
+            ? Math.max(2, nextDown * 0.35 + (Math.random() - 0.5) * 6)
+            : 0;
+
+          this.downHistory.push(nextDown);
+          this.upHistory.push(nextUp);
+          if (this.downHistory.length > this.maxPoints) this.downHistory.shift();
+          if (this.upHistory.length > this.maxPoints) this.upHistory.shift();
+
+          if (this.mode === 'sim') {
+            this.packetLoss = Math.random() < 0.08 ? +(Math.random() * 1.4).toFixed(1) : 0.0;
+            const protos = ['TCP', 'UDP', 'DNS'];
+            const proto = protos[Math.floor(Math.random() * protos.length)];
+            const msgs = {
+              TCP: ['ACK 104.26.10.228:443 [TLS 1.3]', 'SYN-ACK 172.64.155.12:443', 'PSH-ACK stream frame #409'],
+              UDP: ['QUIC/HTTP3 datagram 1.1.1.1:443', 'WebRTC ICE keepalive stun:3478'],
+              DNS: ['PTR query resolved in 9ms', 'AAAA lookup edge-telemetry.net']
+            };
+            const list = msgs[proto];
+            this.pushLog(proto, list[Math.floor(Math.random() * list.length)], `${Math.round(64 + Math.random() * 1200)} B`);
+          } else {
+            this.packetLoss = this.online ? 0.0 : 100.0;
+          }
+
+          this.emit();
+        },
+
+        pushLog(proto, message, size) {
+          if (this.logsPaused) return;
+          const now = new Date();
+          const time = now.toTimeString().slice(0, 8);
+          this.logs.unshift({ time, proto, message, size });
+          if (this.logs.length > 80) this.logs.pop();
+        },
+
+        startLoop() {
+          this.tickTimer = setInterval(() => this.tick(), 1000);
+          this.probeTimer = setInterval(() => {
+            if (!document.hidden) this.probeLatency();
+          }, 4500);
+        },
+
+        emit() {
+          if (typeof this.onUpdate === 'function') this.onUpdate(this.getSnapshot());
+        },
+
+        getSnapshot() {
+          const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+          const rtt = this.lastRtt ?? 24;
+          const stability = !this.online
+            ? 0
+            : Math.max(12, Math.min(100, Math.round(100 - (rtt * 0.16) - (this.jitter * 0.45) - (this.packetLoss * 12))));
+
+          return {
+            mode: this.mode,
+            online: this.online,
+            rtt,
+            jitter: this.jitter,
+            packetLoss: this.packetLoss,
+            stability,
+            effectiveType: conn ? (conn.effectiveType || '4g').toUpperCase() : 'UNAVAILABLE',
+            downlink: conn && typeof conn.downlink === 'number' ? conn.downlink.toFixed(1) : null,
+            saveData: conn ? Boolean(conn.saveData) : false,
+            totalTransferKB: this.totalTransferKB.toFixed(1),
+            resourceCount: this.resourceCount,
+            batteryInfo: this.batteryInfo,
+            rttHistory: this.rttHistory,
+            downHistory: this.downHistory,
+            upHistory: this.upHistory
+          };
+        }
+      };
+
+      /* ========================================================================
+         MODULE 3: DYNAMIC LAYOUT & DOM REORDERING CONTROLLER
+         ======================================================================== */
+      const LayoutController = {
+        sim: { browser: 'auto', device: 'auto', tier: 'auto' },
+        lastSignature: '',
+        rafPending: false,
+
+        init() {
+          this.root = document.getElementById('hud-root');
+          this.pill = document.getElementById('layout-mode-pill');
+          this.pillText = document.getElementById('mode-indicator-text');
+
+          if (typeof ResizeObserver !== 'undefined') {
+            const ro = new ResizeObserver(() => {
+              if (this.rafPending) return;
+              this.rafPending = true;
+              requestAnimationFrame(() => {
+                this.rafPending = false;
+                this.applyAdaptiveState();
+              });
+            });
+            ro.observe(this.root);
+          }
+
+          window.addEventListener('resize', () => this.applyAdaptiveState(), { passive: true });
+          this.applyAdaptiveState();
+        },
+
+        setSim(group, value) {
+          this.sim[group] = value;
+          if (group === 'tier') {
+            this.root.setAttribute('data-sim-width', value);
+          }
+          this.applyAdaptiveState();
+        },
+
+        resetSim() {
+          this.sim = { browser: 'auto', device: 'auto', tier: 'auto' };
+          this.root.setAttribute('data-sim-width', 'auto');
+          document.querySelectorAll('.sim-options .hud-btn').forEach(btn => {
+            btn.classList.toggle('is-active', btn.dataset.val === 'auto');
+          });
+          this.applyAdaptiveState();
+        },
+
+        applyAdaptiveState() {
+          const rect = this.root.getBoundingClientRect();
+          const width = Math.round(rect.width || window.innerWidth);
+          const height = Math.round(window.innerHeight);
+
+          const detectedBrowser = EnvironmentEngine.detectBrowser();
+          const detectedDevice = EnvironmentEngine.detectDevice(width);
+          const detectedTier = EnvironmentEngine.getTierFromWidth(width);
+
+          const activeBrowser = this.sim.browser === 'auto' ? detectedBrowser.name : this.sim.browser;
+          const activeDevice = this.sim.device === 'auto' ? detectedDevice.deviceClass : this.sim.device;
+          const activeTier = this.sim.tier === 'auto' ? detectedTier : this.sim.tier;
+
+          const html = document.documentElement;
+          html.setAttribute('data-browser', activeBrowser);
+          html.setAttribute('data-device', activeDevice);
+          html.setAttribute('data-tier', activeTier);
+
+          const sig = `${activeTier.toUpperCase()} · ${activeBrowser.toUpperCase()} · ${activeDevice.toUpperCase()}`;
+          if (sig !== this.lastSignature) {
+            this.lastSignature = sig;
+            this.pillText.textContent = sig;
+            this.pill.classList.remove('is-shifting');
+            void this.pill.offsetWidth;
+            this.pill.classList.add('is-shifting');
+          }
+
+          // Update Environment Panel live
+          document.getElementById('env-browser-val').textContent = `${detectedBrowser.label} (${detectedBrowser.engine})`;
+          document.getElementById('env-os-val').textContent = EnvironmentEngine.detectOS();
+          document.getElementById('env-device-val').textContent = `${activeDevice.toUpperCase()} · ${detectedDevice.pointer}`;
+          document.getElementById('env-viewport-val').textContent = `${width}×${height} @ ${detectedDevice.dpr.toFixed(1)}x`;
+        }
+      };
+
+      /* ========================================================================
+         MODULE 4: CANVAS / SVG VISUALIZATION RENDERERS
+         ======================================================================== */
+      const VisualizationRenderers = {
+        waveMode: 'download',
+        hoverX: null,
+        packets: [],
+
+        init() {
+          this.waveCanvas = document.getElementById('wave-canvas');
+          this.topoCanvas = document.getElementById('topology-canvas');
+          this.microCanvas = document.getElementById('micro-spark-canvas');
+
+          this.waveCanvas.addEventListener('mousemove', (e) => {
+            const rect = this.waveCanvas.getBoundingClientRect();
+            this.hoverX = (e.clientX - rect.left) / rect.width;
+          });
+          this.waveCanvas.addEventListener('mouseleave', () => { this.hoverX = null; });
+
+          // Seed topology packets
+          for (let i = 0; i < 10; i++) {
+            this.packets.push({ progress: Math.random(), speed: 0.004 + Math.random() * 0.004, lane: i % 2 });
+          }
+
+          const loop = () => {
+            if (!document.hidden) {
+              this.drawTopology();
+            }
+            requestAnimationFrame(loop);
+          };
+          requestAnimationFrame(loop);
+        },
+
+        syncCanvasSize(canvas) {
+          const dpr = Math.min(window.devicePixelRatio || 1, 2);
+          const rect = canvas.getBoundingClientRect();
+          if (!rect.width || !rect.height) return null;
+          const w = Math.round(rect.width * dpr);
+          const h = Math.round(rect.height * dpr);
+          if (canvas.width !== w || canvas.height !== h) {
+            canvas.width = w;
+            canvas.height = h;
+          }
+          const ctx = canvas.getContext('2d');
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          return { ctx, w: rect.width, h: rect.height };
+        },
+
+        drawWave(snap) {
+          const target = this.syncCanvasSize(this.waveCanvas);
+          if (!target) return;
+          const { ctx, w, h } = target;
+
+          const data = this.waveMode === 'download'
+            ? snap.downHistory
+            : this.waveMode === 'upload'
+              ? snap.upHistory
+              : snap.rttHistory;
+
+          const color = this.waveMode === 'download'
+            ? '#00F0FF'
+            : this.waveMode === 'upload'
+              ? '#00E676'
+              : '#FFB300';
+
+          const unit = this.waveMode === 'latency' ? 'ms' : 'Mbps';
+          const maxVal = Math.max(10, ...data) * 1.15;
+          const avg = data.reduce((a, b) => a + b, 0) / data.length;
+          const peak = Math.max(...data);
+
+          document.getElementById('wave-hover-readout').textContent =
+            `AVG: ${avg.toFixed(1)} ${unit} | PEAK: ${peak.toFixed(1)} ${unit}`;
+
+          ctx.clearRect(0, 0, w, h);
+
+          // Grid lines
+          ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
+          ctx.lineWidth = 1;
+          for (let i = 1; i < 4; i++) {
+            const y = (h / 4) * i;
+            ctx.beginPath();
+            ctx.moveTo(0, y);
+            ctx.lineTo(w, y);
+            ctx.stroke();
+          }
+
+          // Area + Stroke
+          const stepX = w / (data.length - 1);
+          const grad = ctx.createLinearGradient(0, 0, 0, h);
+          grad.addColorStop(0, color + '44');
+          grad.addColorStop(1, color + '00');
+
+          ctx.beginPath();
+          data.forEach((v, i) => {
+            const x = i * stepX;
+            const y = h - (v / maxVal) * (h - 24) - 10;
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          });
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 2;
+          ctx.stroke();
+
+          ctx.lineTo(w, h);
+          ctx.lineTo(0, h);
+          ctx.closePath();
+          ctx.fillStyle = grad;
+          ctx.fill();
+
+          // Hover crosshair
+          if (this.hoverX !== null) {
+            const idx = Math.min(data.length - 1, Math.max(0, Math.round(this.hoverX * (data.length - 1))));
+            const hx = idx * stepX;
+            const hy = h - (data[idx] / maxVal) * (h - 24) - 10;
+            ctx.strokeStyle = 'rgba(241, 245, 249, 0.35)';
+            ctx.setLineDash([4, 4]);
+            ctx.beginPath();
+            ctx.moveTo(hx, 0);
+            ctx.lineTo(hx, h);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            ctx.fillStyle = color;
+            ctx.beginPath();
+            ctx.arc(hx, hy, 4, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          // Also update Micro Sparkline if visible
+          this.drawMicroSpark(data, color, maxVal);
+        },
+
+        drawMicroSpark(data, color, maxVal) {
+          const target = this.syncCanvasSize(this.microCanvas);
+          if (!target) return;
+          const { ctx, w, h } = target;
+          ctx.clearRect(0, 0, w, h);
+          const stepX = w / (data.length - 1);
+          ctx.beginPath();
+          data.forEach((v, i) => {
+            const x = i * stepX;
+            const y = h - (v / maxVal) * (h - 8) - 4;
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          });
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 1.8;
+          ctx.stroke();
+        },
+
+        drawTopology() {
+          const target = this.syncCanvasSize(this.topoCanvas);
+          if (!target) return;
+          const { ctx, w, h } = target;
+          ctx.clearRect(0, 0, w, h);
+
+          const nodes = [
+            { label: 'CLIENT', rtt: '0ms', x: w * 0.10, y: h * 0.5 },
+            { label: 'GATEWAY', rtt: '4ms', x: w * 0.30, y: h * 0.35 },
+            { label: 'ISP CORE', rtt: '12ms', x: w * 0.50, y: h * 0.62 },
+            { label: 'EDGE CDN', rtt: '19ms', x: w * 0.72, y: h * 0.38 },
+            { label: 'ORIGIN', rtt: `${TelemetryEngine.lastRtt ?? 24}ms`, x: w * 0.90, y: h * 0.5 }
+          ];
+
+          const isOnline = TelemetryEngine.online;
+          const lineColor = isOnline ? 'rgba(0, 240, 255, 0.28)' : 'rgba(255, 59, 92, 0.35)';
+
+          // Draw links
+          ctx.strokeStyle = lineColor;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          nodes.forEach((n, i) => {
+            if (i === 0) ctx.moveTo(n.x, n.y);
+            else ctx.lineTo(n.x, n.y);
+          });
+          ctx.stroke();
+
+          // Animate packets
+          const caps = EnvironmentEngine.getCapabilities();
+          const isMobile = document.documentElement.getAttribute('data-device') === 'mobile';
+          const activePackets = caps.reducedMotion ? 0 : (isMobile ? 4 : this.packets.length);
+
+          if (isOnline) {
+            for (let i = 0; i < activePackets; i++) {
+              const p = this.packets[i];
+              p.progress = (p.progress + p.speed) % 1;
+              const segFloat = p.progress * (nodes.length - 1);
+              const idx = Math.min(nodes.length - 2, Math.floor(segFloat));
+              const t = segFloat - idx;
+              const px = nodes[idx].x + (nodes[idx + 1].x - nodes[idx].x) * t;
+              const py = nodes[idx].y + (nodes[idx + 1].y - nodes[idx].y) * t;
+
+              ctx.fillStyle = p.lane === 0 ? '#00F0FF' : '#00E676';
+              ctx.beginPath();
+              ctx.arc(px, py, 3, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+
+          // Draw nodes
+          nodes.forEach((n, idx) => {
+            ctx.fillStyle = '#0A0E17';
+            ctx.strokeStyle = isOnline ? (idx === 4 ? '#00E676' : '#00F0FF') : '#FF3B5C';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(n.x, n.y, 13, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.fillStyle = '#F1F5F9';
+            ctx.font = '600 10px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText(n.label, n.x, n.y + 28);
+
+            ctx.fillStyle = '#94A3B8';
+            ctx.font = '500 10px "JetBrains Mono", monospace';
+            ctx.fillText(isOnline ? n.rtt : 'ERR', n.x, n.y - 20);
+          });
+        }
+      };
+
+      /* ========================================================================
+         UI BINDINGS & RENDER LOOP
+         ======================================================================== */
+      function renderTelemetryUI(snap) {
+        // Beacon & Status
+        const beacon = document.getElementById('status-beacon');
+        const statusEl = document.getElementById('kpi-status-val');
+        const microStatus = document.getElementById('micro-status');
+
+        if (!snap.online) {
+          beacon.setAttribute('data-state', 'offline');
+          statusEl.textContent = 'OFFLINE';
+          statusEl.className = 'kpi-value is-crimson';
+          microStatus.textContent = 'OFFLINE';
+          microStatus.style.color = 'var(--accent-crimson)';
+        } else if (snap.rtt > 120 || snap.jitter > 35) {
+          beacon.setAttribute('data-state', 'warn');
+          statusEl.textContent = 'DEGRADED';
+          statusEl.className = 'kpi-value is-amber';
+          microStatus.textContent = 'DEGRADED';
+          microStatus.style.color = 'var(--accent-amber)';
+        } else {
+          beacon.setAttribute('data-state', 'online');
+          statusEl.textContent = 'ONLINE';
+          statusEl.className = 'kpi-value is-emerald';
+          microStatus.textContent = 'ONLINE';
+          microStatus.style.color = 'var(--accent-emerald)';
+        }
+
+        // KPI Values
+        document.getElementById('kpi-rtt-val').textContent = snap.online ? `${snap.rtt} ms` : '--';
+        document.getElementById('kpi-rtt-sub').textContent = `Jitter: ${snap.jitter} ms`;
+        document.getElementById('micro-ping').textContent = snap.online ? `${snap.rtt} ms` : 'OFFLINE';
+
+        const dlVal = document.getElementById('kpi-downlink-val');
+        const dlSub = document.getElementById('kpi-downlink-sub');
+        if (snap.downlink !== null) {
+          dlVal.textContent = `${snap.downlink}`;
+          dlSub.textContent = `navigator.connection (${snap.effectiveType})`;
+        } else {
+          dlVal.textContent = `${snap.downHistory[snap.downHistory.length - 1].toFixed(1)}`;
+          dlSub.textContent = 'API Unavailable · Probe Est.';
+        }
+
+        document.getElementById('link-effective-badge').textContent = `LINK: ${snap.effectiveType}`;
+        document.getElementById('kpi-transfer-val').textContent = snap.totalTransferKB;
+        document.getElementById('kpi-transfer-sub').textContent = `${snap.resourceCount} resources`;
+        document.getElementById('env-power-val').textContent = `SaveData: ${snap.saveData ? 'ON' : 'OFF'} · Bat: ${snap.batteryInfo}`;
+
+        // Health Gauge
+        const arc = document.getElementById('health-gauge-arc');
+        const scoreEl = document.getElementById('health-score-val');
+        const circumference = 408.4;
+        arc.style.strokeDashoffset = circumference - (circumference * snap.stability) / 100;
+        scoreEl.textContent = snap.stability;
+
+        const healthColor = snap.stability >= 80 ? 'var(--accent-emerald)' : snap.stability >= 50 ? 'var(--accent-amber)' : 'var(--accent-crimson)';
+        arc.style.stroke = healthColor;
+        scoreEl.style.color = healthColor;
+
+        document.getElementById('health-lat-val').textContent = `${snap.rtt} ms`;
+        document.getElementById('health-jit-val').textContent = `${snap.jitter} ms`;
+        document.getElementById('health-loss-val').textContent = `${snap.packetLoss}%`;
+        document.getElementById('topology-hop-summary').textContent = `5 HOPS · ${snap.packetLoss}% LOSS`;
+
+        // Logs
+        const logContainer = document.getElementById('log-stream');
+        const filtered = TelemetryEngine.logs.filter(item => {
+          if (TelemetryEngine.logFilter === 'ALL') return true;
+          if (TelemetryEngine.logFilter === 'WARN') return item.proto === 'WARN' || item.proto === 'ERR';
+          return item.proto === TelemetryEngine.logFilter;
+        });
+        logContainer.innerHTML = filtered.slice(0, 35).map(item => `
+          <div class="log-row" data-proto="${item.proto}">
+            <span class="log-time">${item.time}</span>
+            <span class="log-proto">${item.proto}</span>
+            <span class="log-msg">${item.message}</span>
+            <span class="log-size">${item.size}</span>
+          </div>
+        `).join('');
+
+        VisualizationRenderers.drawWave(snap);
+      }
+
+      function renderApiMatrix() {
+        const caps = EnvironmentEngine.getCapabilities();
+        const items = [
+          { label: 'NetworkInfo API', ok: caps.networkInfo },
+          { label: 'PerformanceObserver', ok: caps.perfObserver },
+          { label: 'UserAgentData', ok: caps.userAgentData },
+          { label: 'Battery API', ok: caps.battery },
+          { label: 'Reduced Motion', ok: !caps.reducedMotion, custom: caps.reducedMotion ? 'REDUCED' : '60FPS' }
+        ];
+        document.getElementById('api-matrix').innerHTML = items.map(it => `
+          <span class="api-chip ${it.ok ? 'is-ok' : 'is-no'}">
+            ${it.ok ? '●' : '▲'} ${it.label}: ${it.custom || (it.ok ? 'SUPPORTED' : 'FALLBACK')}
+          </span>
+        `).join('');
+      }
+
+      // Wire Interactive Controls
+      document.addEventListener('DOMContentLoaded', () => {
+        LayoutController.init();
+        VisualizationRenderers.init();
+        renderApiMatrix();
+        TelemetryEngine.init(renderTelemetryUI);
+
+        // Mode Toggle (Live vs Simulated)
+        const toggleMode = () => {
+          TelemetryEngine.mode = TelemetryEngine.mode === 'live' ? 'sim' : 'live';
+          const isSim = TelemetryEngine.mode === 'sim';
+          const btn = document.getElementById('btn-telemetry-mode');
+          btn.setAttribute('aria-pressed', String(isSim));
+          document.getElementById('telemetry-mode-label').textContent = isSim ? 'SIMULATED' : 'LIVE API';
+          document.getElementById('micro-mode-text').textContent = isSim ? 'SIMULATED' : 'LIVE API';
+
+          const kpiTag = document.getElementById('kpi-source-tag');
+          kpiTag.setAttribute('data-source', isSim ? 'sim' : 'live');
+          kpiTag.textContent = isSim ? 'DEEP-PACKET SIM' : 'REAL API + PROBE';
+
+          TelemetryEngine.pushLog('TCP', `Switched telemetry engine to ${isSim ? 'SIMULATED DEEP-PACKET' : 'LIVE BROWSER API'} mode`, 'MODE');
+          TelemetryEngine.probeLatency();
+        };
+        document.getElementById('btn-telemetry-mode').addEventListener('click', toggleMode);
+        document.getElementById('btn-micro-toggle').addEventListener('click', toggleMode);
+
+        // Manual Ping Probe
+        document.getElementById('btn-probe-now').addEventListener('click', () => {
+          TelemetryEngine.probeLatency();
+          TelemetryEngine.pushLog('DNS', 'Manual RTT probe triggered by operator', 'PROBE');
+        });
+
+        // Waveform Metric Switcher
+        document.querySelectorAll('[data-wave-mode]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            document.querySelectorAll('[data-wave-mode]').forEach(b => b.classList.remove('is-active'));
+            btn.classList.add('is-active');
+            VisualizationRenderers.waveMode = btn.dataset.waveMode;
+            VisualizationRenderers.drawWave(TelemetryEngine.getSnapshot());
+          });
+        });
+
+        // Log Controls
+        document.querySelectorAll('[data-log-filter]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            document.querySelectorAll('[data-log-filter]').forEach(b => b.classList.remove('is-active'));
+            btn.classList.add('is-active');
+            TelemetryEngine.logFilter = btn.dataset.logFilter;
+            renderTelemetryUI(TelemetryEngine.getSnapshot());
+          });
+        });
+
+        document.getElementById('btn-log-pause').addEventListener('click', (e) => {
+          TelemetryEngine.logsPaused = !TelemetryEngine.logsPaused;
+          e.currentTarget.setAttribute('aria-pressed', String(TelemetryEngine.logsPaused));
+          e.currentTarget.textContent = TelemetryEngine.logsPaused ? 'RESUME' : 'PAUSE';
+        });
+
+        document.getElementById('btn-log-clear').addEventListener('click', () => {
+          TelemetryEngine.logs = [];
+          renderTelemetryUI(TelemetryEngine.getSnapshot());
+        });
+
+        // Env Collapsible
+        document.getElementById('btn-toggle-env').addEventListener('click', (e) => {
+          const body = document.getElementById('env-collapsible-body');
+          const expanded = e.currentTarget.getAttribute('aria-expanded') === 'true';
+          e.currentTarget.setAttribute('aria-expanded', String(!expanded));
+          e.currentTarget.textContent = expanded ? 'EXPAND' : 'COLLAPSE';
+          body.hidden = expanded;
+        });
+
+        // Rail & Mobile Dock Navigation
+        document.querySelectorAll('.rail-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            document.querySelectorAll('.rail-btn').forEach(b => b.classList.remove('is-active'));
+            btn.classList.add('is-active');
+            const target = document.getElementById(btn.dataset.scrollTarget);
+            if (target) target.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          });
+        });
+
+        document.querySelectorAll('[data-mobile-nav]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            document.querySelectorAll('[data-mobile-nav]').forEach(b => b.classList.remove('is-active'));
+            btn.classList.add('is-active');
+            document.getElementById('hud-grid').setAttribute('data-mobile-tab', btn.dataset.mobileNav);
+          });
+        });
+
+        // Simulation Switcher Drawer
+        const drawer = document.getElementById('sim-drawer');
+        document.getElementById('btn-sim-drawer').addEventListener('click', (e) => {
+          const open = !drawer.hidden;
+          drawer.hidden = open;
+          e.currentTarget.setAttribute('aria-expanded', String(!open));
+        });
+
+        document.querySelectorAll('.sim-options .hud-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const group = btn.closest('.sim-options').dataset.simGroup;
+            btn.closest('.sim-options').querySelectorAll('.hud-btn').forEach(b => b.classList.remove('is-active'));
+            btn.classList.add('is-active');
+            LayoutController.setSim(group, btn.dataset.val);
+          });
+        });
+
+        document.getElementById('btn-sim-reset').addEventListener('click', () => LayoutController.resetSim());
+      });
+    })();
+  </script>
+
+
+</body></html>

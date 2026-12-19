@@ -1,0 +1,163 @@
+/**
+ * AETHER // Offline-First Service Worker (iPadOS / Safari optimized)
+ * Bump CACHE_VERSION after any code, asset, or Wasm change.
+ */
+const CACHE_VERSION = 'aether-offline-v3';
+const APP_SHELL = [
+  '/',
+  '/index.html',
+  '/manifest.webmanifest',
+  '/css/fonts.css',
+  '/fonts/space-grotesk-latin.woff2',
+  '/fonts/jetbrains-mono-latin.woff2',
+  '/js/aether-runtime.js',
+  '/wasm/aether_core.wasm',
+  '/icon.svg',
+  '/icons/apple-touch-icon.png',
+  '/icons/pwa-192x192.png',
+  '/icons/pwa-512x512.png',
+  '/icons/pwa-maskable-512x512.png',
+];
+
+async function precacheShell() {
+  const cache = await caches.open(CACHE_VERSION);
+  await Promise.all(
+    APP_SHELL.map(async (url) => {
+      try {
+        const res = await fetch(new Request(url, { cache: 'reload' }));
+        if (res && res.ok) {
+          await cache.put(url, res);
+        }
+      } catch {
+        // Keep install resilient if an optional asset temporarily fails
+      }
+    })
+  );
+  return cache;
+}
+
+async function computeCacheStats() {
+  const cache = await caches.open(CACHE_VERSION);
+  const keys = await cache.keys();
+  let cacheBytes = 0;
+  let wasmCached = false;
+
+  for (const req of keys) {
+    if (req.url.endsWith('.wasm')) wasmCached = true;
+    const res = await cache.match(req);
+    if (res) {
+      try {
+        const blob = await res.clone().blob();
+        cacheBytes += blob.size;
+      } catch {
+        // ignore unreadable opaque responses
+      }
+    }
+  }
+
+  return {
+    cacheName: CACHE_VERSION,
+    assetCount: keys.length,
+    cacheBytes,
+    wasmCached,
+  };
+}
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(precacheShell().then(() => self.skipWaiting()));
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys()
+      .then((keys) =>
+        Promise.all(
+          keys
+            .filter((k) => k !== CACHE_VERSION)
+            .map((k) => caches.delete(k))
+        )
+      )
+      .then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener('message', (event) => {
+  const port = event.ports && event.ports[0];
+  const type = event.data && event.data.type;
+  if (!port || !type) return;
+
+  if (type === 'GET_CACHE_STATS') {
+    event.waitUntil(
+      computeCacheStats()
+        .then((stats) => port.postMessage({ ok: true, ...stats }))
+        .catch(() => port.postMessage({ ok: false, assetCount: 0, cacheBytes: 0, wasmCached: false }))
+    );
+    return;
+  }
+
+  if (type === 'REFRESH_CACHE') {
+    event.waitUntil(
+      precacheShell()
+        .then(() => computeCacheStats())
+        .then((stats) => port.postMessage({ ok: true, ...stats }))
+        .catch(() => port.postMessage({ ok: false }))
+    );
+    return;
+  }
+
+  if (type === 'CLEAR_CACHE') {
+    event.waitUntil(
+      caches.keys()
+        .then((keys) => Promise.all(keys.map((k) => caches.delete(k))))
+        .then(() => port.postMessage({ ok: true, assetCount: 0, cacheBytes: 0, wasmCached: false }))
+        .catch(() => port.postMessage({ ok: false }))
+    );
+  }
+});
+
+self.addEventListener('fetch', (event) => {
+  const req = event.request;
+  if (req.method !== 'GET') return;
+
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;
+
+  // Always bypass live diagnostic API routes
+  if (url.pathname.startsWith('/api/')) return;
+
+  // Network-first with cache fallback for HTML navigation
+  if (req.mode === 'navigate' || url.pathname === '/' || url.pathname.endsWith('.html')) {
+    event.respondWith(
+      fetch(req)
+        .then((res) => {
+          if (res && res.status === 200) {
+            const clone = res.clone();
+            caches.open(CACHE_VERSION).then((c) => c.put('/index.html', clone));
+          }
+          return res;
+        })
+        .catch(async () => {
+          const cached = await caches.match(req);
+          if (cached) return cached;
+          return (await caches.match('/index.html')) || (await caches.match('/'));
+        })
+    );
+    return;
+  }
+
+  // Cache-first strategy for Wasm, JS, CSS, local fonts, manifest, and icons
+  event.respondWith(
+    caches.match(req).then((cached) => {
+      if (cached) return cached;
+      return fetch(req)
+        .then((res) => {
+          if (res && res.status === 200) {
+            const clone = res.clone();
+            caches.open(CACHE_VERSION).then((c) => c.put(req, clone));
+          }
+          return res;
+        })
+        .catch(() => new Response('Offline', { status: 503, statusText: 'Offline' }));
+    })
+  );
+});

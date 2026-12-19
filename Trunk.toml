@@ -1,0 +1,20 @@
+# Trunk configuration for building the Rust/Wasm frontend bundle into dist/
+# Usage: trunk serve  (local dev) | trunk build --release  (production)
+[build]
+target = "index.html"
+dist = "dist"
+release = true
+public_url = "/"
+filehash = true
+
+[watch]
+ignore = ["dist", "node_modules", "pkg"]
+
+[serve]
+addresses = ["127.0.0.1"]
+port = 8080
+open = false
+
+[tools]
+# Set to false if wasm-opt is not installed locally
+# wasm_opt = "version_118"
