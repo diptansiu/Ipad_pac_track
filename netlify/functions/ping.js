@@ -1,14 +1,23 @@
 import { performance } from 'perf_hooks';
-import { PING_TARGETS, allowRate, clampTimeout, getClientIpFromHeaders, getCorsHeaders, jsonResponse } from './_shared.js';
+import { PING_TARGETS, checkRate, clampTimeout, getClientIpFromHeaders, getCorsHeaders, jsonResponse } from './_shared.js';
 
-export async function handler(event) {
+export async function handler(event, deps = {}) {
   const origin = event.headers?.origin || '';
   if (event.httpMethod === 'OPTIONS') {
     return { statusCode: 204, headers: getCorsHeaders(origin), body: '' };
   }
+  if (event.httpMethod && event.httpMethod !== 'GET') {
+    return jsonResponse(405, { ok: false, error: 'Method not allowed. Use GET.' }, origin);
+  }
   const ip = getClientIpFromHeaders(event.headers) || 'unknown';
-  if (!allowRate(`nf-ping:${ip}`, 15, 5000)) {
-    return jsonResponse(429, { ok: false, error: 'Rate limit exceeded' }, origin);
+  const rl = checkRate(`nf-ping:${ip}`, 15, 5000);
+  if (!rl.allowed) {
+    return jsonResponse(
+      429,
+      { ok: false, error: 'Rate limit exceeded' },
+      origin,
+      { 'Retry-After': String(rl.retryAfterSec) }
+    );
   }
 
   const targetKey = String(event.queryStringParameters?.target ?? 'echo').trim().toLowerCase();
@@ -28,26 +37,30 @@ export async function handler(event) {
       target: targetKey,
       label: targetConfig.label,
       mode: 'echo',
+      probeKind: 'http',
+      isIcmp: false,
       source: 'LIVE',
       status: 200,
       rttMs: 0,
+      serverProcessMs: 0,
       timestamp: Date.now(),
     }, origin);
   }
 
+  const fetchFn = deps.fetchFn || globalThis.fetch;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   const start = performance.now();
 
   try {
-    let response = await fetch(targetConfig.url, {
+    let response = await fetchFn(targetConfig.url, {
       method: 'HEAD',
       redirect: 'error',
       cache: 'no-store',
       signal: controller.signal,
     });
     if (response.status === 405) {
-      response = await fetch(targetConfig.url, {
+      response = await fetchFn(targetConfig.url, {
         method: 'GET',
         redirect: 'error',
         cache: 'no-store',
@@ -62,6 +75,8 @@ export async function handler(event) {
       target: targetKey,
       label: targetConfig.label,
       mode: 'server',
+      probeKind: 'http',
+      isIcmp: false,
       source: 'LIVE',
       status: response.status,
       rttMs,
@@ -76,6 +91,8 @@ export async function handler(event) {
       target: targetKey,
       label: targetConfig.label,
       mode: 'server',
+      probeKind: 'http',
+      isIcmp: false,
       source: 'LIVE',
       status: null,
       rttMs,

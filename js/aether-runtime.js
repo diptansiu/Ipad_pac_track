@@ -40,8 +40,25 @@
     'syncQueue',
   ];
 
+  const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+  function safeNum(val, fallback = 0) {
+    const n = Number(val);
+    return Number.isFinite(n) ? n : fallback;
+  }
+
+  function safeNonNeg(val) {
+    const n = safeNum(val, 0);
+    return n < 0 ? 0 : n;
+  }
+
+  function hasForbiddenKey(obj) {
+    if (!obj || typeof obj !== 'object') return false;
+    return Object.keys(obj).some((k) => FORBIDDEN_KEYS.has(k));
+  }
+
   /* -------------------------------------------------------------------------
-     1. WebAssembly Core Loader (with graceful JS fallback)
+     1. WebAssembly Core Loader (with strict finite-input guards + JS fallback)
      ------------------------------------------------------------------------- */
   const jsFallback = {
     compute_stability(avgRtt, jitter, lossPct) {
@@ -118,16 +135,26 @@
     },
 
     computeStability(avgRtt, jitter, lossPct) {
-      return this.exports.compute_stability(Number(avgRtt) || 0, Number(jitter) || 0, Number(lossPct) || 0);
+      const r = this.exports.compute_stability(safeNonNeg(avgRtt), safeNonNeg(jitter), safeNonNeg(lossPct));
+      return Number.isFinite(r) ? Math.max(0, Math.min(100, r)) : 0;
     },
     computeJitter(prevJitter, rtt, prevRtt) {
-      return this.exports.compute_jitter(Number(prevJitter) || 0, Number(rtt) || 0, Number(prevRtt) || 0);
+      const r = this.exports.compute_jitter(safeNonNeg(prevJitter), safeNonNeg(rtt), safeNonNeg(prevRtt));
+      return Number.isFinite(r) ? Math.max(0, r) : 0;
     },
     computeMbps(bytes, durationMs) {
-      return this.exports.compute_mbps(Number(bytes) || 0, Number(durationMs) || 0);
+      const b = safeNonNeg(bytes);
+      const d = safeNonNeg(durationMs);
+      if (b <= 0 || d <= 0) return 0;
+      const r = this.exports.compute_mbps(b, d);
+      return Number.isFinite(r) ? Math.max(0, r) : 0;
     },
     computeLossPct(sent, lost) {
-      return this.exports.compute_loss_pct(Number(sent) || 0, Number(lost) || 0);
+      const s = safeNonNeg(sent);
+      const l = safeNonNeg(lost);
+      if (s <= 0) return 0;
+      const r = this.exports.compute_loss_pct(s, l);
+      return Number.isFinite(r) ? Math.max(0, Math.min(100, r)) : 0;
     },
   };
 
@@ -175,12 +202,13 @@
   };
 
   /* -------------------------------------------------------------------------
-     3. IndexedDB v2 Persistence (non-destructive migration + full CRUD + backup)
+     3. IndexedDB v2 Persistence (non-destructive migration, abort/quota safety)
      ------------------------------------------------------------------------- */
   const IDBStore = {
     db: null,
     available: false,
     version: IDB_VERSION,
+    lastError: null,
 
     open() {
       if (this.db) return Promise.resolve(this.db);
@@ -205,19 +233,36 @@
             });
           };
           req.onsuccess = () => {
-            this.db = req.result;
+            const db = req.result;
+            db.onversionchange = () => {
+              db.close();
+              if (this.db === db) this.db = null;
+            };
+            db.onclose = () => {
+              if (this.db === db) this.db = null;
+            };
+            this.db = db;
             this.available = true;
-            resolve(this.db);
+            this.lastError = null;
+            resolve(db);
           };
-          req.onerror = () => resolve(null);
-          req.onblocked = () => resolve(null);
-        } catch {
+          req.onerror = () => {
+            this.lastError = req.error ? req.error.name : 'IDBOpenError';
+            resolve(null);
+          };
+          req.onblocked = () => {
+            this.lastError = 'IDBBlocked';
+            resolve(null);
+          };
+        } catch (err) {
+          this.lastError = err && err.name ? err.name : 'IDBOpenException';
           resolve(null);
         }
       });
     },
 
     async get(storeName, key) {
+      if (!ALL_STORES.includes(storeName)) return null;
       const db = await this.open();
       if (db && db.objectStoreNames.contains(storeName)) {
         return new Promise((resolve) => {
@@ -226,6 +271,7 @@
             const req = tx.objectStore(storeName).get(key);
             req.onsuccess = () => resolve(req.result ?? null);
             req.onerror = () => resolve(null);
+            tx.onabort = () => resolve(null);
           } catch {
             resolve(null);
           }
@@ -243,6 +289,7 @@
     },
 
     async set(storeName, key, value) {
+      if (!ALL_STORES.includes(storeName)) return false;
       const db = await this.open();
       if (db && db.objectStoreNames.contains(storeName)) {
         return new Promise((resolve) => {
@@ -250,8 +297,16 @@
             const tx = db.transaction(storeName, 'readwrite');
             tx.objectStore(storeName).put(value, key);
             tx.oncomplete = () => resolve(true);
-            tx.onerror = () => resolve(false);
-          } catch {
+            tx.onerror = () => {
+              this.lastError = tx.error ? tx.error.name : 'IDBWriteError';
+              resolve(false);
+            };
+            tx.onabort = () => {
+              this.lastError = tx.error ? tx.error.name : 'IDBWriteAbort';
+              resolve(false);
+            };
+          } catch (err) {
+            this.lastError = err && err.name ? err.name : 'IDBWriteException';
             resolve(false);
           }
         });
@@ -268,7 +323,8 @@
     },
 
     async putRecord(storeName, record) {
-      if (!record || !record.id) return false;
+      if (!ALL_STORES.includes(storeName)) return false;
+      if (!record || typeof record !== 'object' || !record.id || hasForbiddenKey(record)) return false;
       const db = await this.open();
       if (!db || !db.objectStoreNames.contains(storeName)) return false;
       return new Promise((resolve) => {
@@ -276,22 +332,40 @@
           const tx = db.transaction(storeName, 'readwrite');
           tx.objectStore(storeName).put(record);
           tx.oncomplete = () => resolve(true);
-          tx.onerror = () => resolve(false);
-        } catch {
+          tx.onerror = () => {
+            this.lastError = tx.error ? tx.error.name : 'IDBPutError';
+            resolve(false);
+          };
+          tx.onabort = () => {
+            this.lastError = tx.error ? tx.error.name : 'IDBPutAbort';
+            resolve(false);
+          };
+        } catch (err) {
+          this.lastError = err && err.name ? err.name : 'IDBPutException';
           resolve(false);
         }
       });
     },
 
     async getAll(storeName) {
+      if (!ALL_STORES.includes(storeName)) return [];
       const db = await this.open();
       if (!db || !db.objectStoreNames.contains(storeName)) return [];
       return new Promise((resolve) => {
         try {
           const tx = db.transaction(storeName, 'readonly');
           const req = tx.objectStore(storeName).getAll();
-          req.onsuccess = () => resolve(Array.isArray(req.result) ? req.result : []);
+          req.onsuccess = () => {
+            const rows = Array.isArray(req.result) ? req.result : [];
+            // Filter out corrupted records lacking valid object shape / id on keyPath stores
+            if (storeName !== 'settings' && storeName !== 'history') {
+              resolve(rows.filter((r) => r && typeof r === 'object' && typeof r.id === 'string' && r.id.length > 0));
+            } else {
+              resolve(rows);
+            }
+          };
           req.onerror = () => resolve([]);
+          tx.onabort = () => resolve([]);
         } catch {
           resolve([]);
         }
@@ -299,6 +373,7 @@
     },
 
     async deleteRecord(storeName, id) {
+      if (!ALL_STORES.includes(storeName) || !id) return false;
       const db = await this.open();
       if (!db || !db.objectStoreNames.contains(storeName)) return false;
       return new Promise((resolve) => {
@@ -307,6 +382,7 @@
           tx.objectStore(storeName).delete(id);
           tx.oncomplete = () => resolve(true);
           tx.onerror = () => resolve(false);
+          tx.onabort = () => resolve(false);
         } catch {
           resolve(false);
         }
@@ -314,6 +390,7 @@
     },
 
     async clearStore(storeName) {
+      if (!ALL_STORES.includes(storeName)) return false;
       const db = await this.open();
       if (!db || !db.objectStoreNames.contains(storeName)) return false;
       return new Promise((resolve) => {
@@ -322,6 +399,7 @@
           tx.objectStore(storeName).clear();
           tx.oncomplete = () => resolve(true);
           tx.onerror = () => resolve(false);
+          tx.onabort = () => resolve(false);
         } catch {
           resolve(false);
         }
@@ -335,12 +413,13 @@
     async enforceRetention(storeName, maxDays = 30, maxRecords = 2500) {
       const records = await this.getAll(storeName);
       if (!records.length) return 0;
-      const cutoff = Date.now() - Math.max(1, maxDays) * 86_400_000;
-      records.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+      const cutoff = Date.now() - Math.max(1, safeNum(maxDays, 30)) * 86_400_000;
+      const cap = Math.max(10, Math.round(safeNum(maxRecords, 2500)));
+      records.sort((a, b) => (Number(b.timestamp) || 0) - (Number(a.timestamp) || 0));
       let deleted = 0;
       const toDelete = [];
       records.forEach((rec, idx) => {
-        if (idx >= maxRecords || (rec.timestamp && rec.timestamp < cutoff)) {
+        if (idx >= cap || (rec.timestamp && rec.timestamp < cutoff)) {
           toDelete.push(rec.id);
         }
       });
@@ -357,6 +436,7 @@
           });
           tx.oncomplete = () => resolve(true);
           tx.onerror = () => resolve(false);
+          tx.onabort = () => resolve(false);
         } catch {
           resolve(false);
         }
@@ -383,30 +463,37 @@
     },
 
     async importBackup(parsed) {
-      if (!parsed || typeof parsed !== 'object' || !parsed.stores || typeof parsed.stores !== 'object') {
+      if (!parsed || typeof parsed !== 'object' || hasForbiddenKey(parsed)) {
         return { ok: false, error: 'Invalid backup file format.' };
       }
-      let imported = 0;
-      if (parsed.stores.settings && parsed.stores.settings.prefs && typeof parsed.stores.settings.prefs === 'object') {
-        await this.set('settings', 'prefs', parsed.stores.settings.prefs);
-        imported += 1;
+      if (!parsed.stores || typeof parsed.stores !== 'object' || hasForbiddenKey(parsed.stores)) {
+        return { ok: false, error: 'Invalid backup file format.' };
       }
-      if (parsed.stores.history && parsed.stores.history.session && typeof parsed.stores.history.session === 'object') {
-        await this.set('history', 'session', parsed.stores.history.session);
-        imported += 1;
+      if (parsed.schemaVersion !== undefined && (!Number.isInteger(parsed.schemaVersion) || parsed.schemaVersion < 1 || parsed.schemaVersion > IDB_VERSION)) {
+        return { ok: false, error: `Unsupported backup schema version (${parsed.schemaVersion}).` };
+      }
+      let imported = 0;
+      let skipped = 0;
+      if (parsed.stores.settings && parsed.stores.settings.prefs && typeof parsed.stores.settings.prefs === 'object' && !hasForbiddenKey(parsed.stores.settings.prefs)) {
+        if (await this.set('settings', 'prefs', parsed.stores.settings.prefs)) imported += 1;
+      }
+      if (parsed.stores.history && parsed.stores.history.session && typeof parsed.stores.history.session === 'object' && !hasForbiddenKey(parsed.stores.history.session)) {
+        if (await this.set('history', 'session', parsed.stores.history.session)) imported += 1;
       }
       for (const s of DATA_STORES) {
         if (s === 'history') continue;
         const rows = parsed.stores[s];
         if (!Array.isArray(rows)) continue;
         for (const rec of rows.slice(0, 5000)) {
-          if (rec && typeof rec === 'object' && rec.id) {
-            await this.putRecord(s, rec);
-            imported += 1;
+          if (rec && typeof rec === 'object' && !Array.isArray(rec) && typeof rec.id === 'string' && rec.id.length > 0 && rec.id.length <= 128 && !hasForbiddenKey(rec)) {
+            if (await this.putRecord(s, rec)) imported += 1;
+            else skipped += 1;
+          } else {
+            skipped += 1;
           }
         }
       }
-      return { ok: true, imported };
+      return { ok: true, imported, skipped };
     },
   };
 
@@ -424,6 +511,11 @@
       try {
         this.registration = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
         this.registration.update().catch(() => {});
+        navigator.serviceWorker.addEventListener('message', (ev) => {
+          if (ev.data && ev.data.type === 'SW_UPDATED' && typeof global.dispatchEvent === 'function') {
+            global.dispatchEvent(new CustomEvent('aether-sw-updated', { detail: ev.data }));
+          }
+        });
         await navigator.serviceWorker.ready;
       } catch {
         return { supported: true, registered: false };

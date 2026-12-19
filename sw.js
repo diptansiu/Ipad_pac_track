@@ -1,19 +1,21 @@
 /**
  * AETHER // Offline-First Service Worker (iPadOS / Safari optimized)
- * Bump CACHE_VERSION after any code, asset, or Wasm change.
+ * Strictly scoped to CACHE_PREFIX so unrelated origin caches are never deleted.
  */
-const CACHE_VERSION = 'aether-offline-v6';
+const CACHE_PREFIX = 'aether-offline-';
+const CACHE_VERSION = 'aether-offline-v7';
 const APP_SHELL = [
   '/',
   '/index.html',
   '/manifest.webmanifest',
   '/css/fonts.css',
-  '/css/aod-modules.css?v=6',
+  '/css/aod-modules.css?v=7',
   '/fonts/space-grotesk-latin.woff2',
   '/fonts/jetbrains-mono-latin.woff2',
-  '/js/aether-runtime.js?v=6',
-  '/js/aod-engines.js?v=6',
-  '/js/aod-views.js?v=6',
+  '/js/aether-runtime.js?v=7',
+  '/js/aod-engines.js?v=7',
+  '/js/aod-views.js?v=7',
+  '/js/aether-app.js?v=7',
   '/wasm/aether_core.wasm',
   '/icon.svg',
   '/icons/apple-touch-icon.png',
@@ -22,15 +24,27 @@ const APP_SHELL = [
   '/icons/pwa-maskable-512x512.png',
 ];
 
+function isAppCacheKey(key) {
+  return typeof key === 'string' && key.startsWith(CACHE_PREFIX);
+}
+
+async function safeCachePut(cache, req, res) {
+  try {
+    if (res && res.status === 200) {
+      await cache.put(req, res);
+    }
+  } catch {
+    // Ignore quota or opaque-response write errors safely
+  }
+}
+
 async function precacheShell() {
   const cache = await caches.open(CACHE_VERSION);
   await Promise.all(
     APP_SHELL.map(async (url) => {
       try {
         const res = await fetch(new Request(url, { cache: 'reload' }));
-        if (res && res.ok) {
-          await cache.put(url, res);
-        }
+        await safeCachePut(cache, url, res);
       } catch {
         // Keep install resilient if an optional asset temporarily fails
       }
@@ -76,11 +90,22 @@ self.addEventListener('activate', (event) => {
       .then((keys) =>
         Promise.all(
           keys
-            .filter((k) => k !== CACHE_VERSION)
+            .filter((k) => isAppCacheKey(k) && k !== CACHE_VERSION)
             .map((k) => caches.delete(k))
         )
       )
       .then(() => self.clients.claim())
+      .then(() =>
+        self.clients.matchAll({ type: 'window', includeUncontrolled: false }).then((clients) => {
+          clients.forEach((client) => {
+            try {
+              client.postMessage({ type: 'SW_UPDATED', cacheVersion: CACHE_VERSION });
+            } catch {
+              // ignore closed client
+            }
+          });
+        })
+      )
   );
 });
 
@@ -111,7 +136,7 @@ self.addEventListener('message', (event) => {
   if (type === 'CLEAR_CACHE') {
     event.waitUntil(
       caches.keys()
-        .then((keys) => Promise.all(keys.map((k) => caches.delete(k))))
+        .then((keys) => Promise.all(keys.filter(isAppCacheKey).map((k) => caches.delete(k))))
         .then(() => port.postMessage({ ok: true, assetCount: 0, cacheBytes: 0, wasmCached: false }))
         .catch(() => port.postMessage({ ok: false }))
     );
@@ -135,7 +160,7 @@ self.addEventListener('fetch', (event) => {
         .then((res) => {
           if (res && res.status === 200) {
             const clone = res.clone();
-            caches.open(CACHE_VERSION).then((c) => c.put('/index.html', clone));
+            caches.open(CACHE_VERSION).then((c) => safeCachePut(c, '/index.html', clone)).catch(() => {});
           }
           return res;
         })
@@ -155,7 +180,7 @@ self.addEventListener('fetch', (event) => {
         .then((res) => {
           if (res && res.status === 200) {
             const clone = res.clone();
-            caches.open(CACHE_VERSION).then((c) => c.put(req, clone));
+            caches.open(CACHE_VERSION).then((c) => safeCachePut(c, req, clone)).catch(() => {});
           }
           return res;
         })
@@ -176,7 +201,7 @@ self.addEventListener('fetch', (event) => {
         .then((res) => {
           if (res && res.status === 200) {
             const clone = res.clone();
-            caches.open(CACHE_VERSION).then((c) => c.put(req, clone));
+            caches.open(CACHE_VERSION).then((c) => safeCachePut(c, req, clone)).catch(() => {});
           }
           return res;
         })

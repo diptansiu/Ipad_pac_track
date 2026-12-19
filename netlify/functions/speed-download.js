@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import { SPEED_SIZES, NETLIFY_MAX_BODY_BYTES, allowRate, getClientIpFromHeaders, getCorsHeaders, jsonResponse } from './_shared.js';
+import { SPEED_SIZES, NETLIFY_MAX_BODY_BYTES, checkRate, getClientIpFromHeaders, getCorsHeaders, jsonResponse } from './_shared.js';
 
 const CHUNK = crypto.randomBytes(64 * 1024);
 
@@ -8,9 +8,18 @@ export async function handler(event) {
   if (event.httpMethod === 'OPTIONS') {
     return { statusCode: 204, headers: getCorsHeaders(origin), body: '' };
   }
+  if (event.httpMethod && event.httpMethod !== 'GET') {
+    return jsonResponse(405, { ok: false, error: 'Method not allowed. Use GET.' }, origin);
+  }
   const ip = getClientIpFromHeaders(event.headers) || 'unknown';
-  if (!allowRate(`nf-dl:${ip}`, 6, 15_000)) {
-    return jsonResponse(429, { ok: false, error: 'Too many speed tests. Please wait a moment.' }, origin);
+  const rl = checkRate(`nf-dl:${ip}`, 6, 15_000);
+  if (!rl.allowed) {
+    return jsonResponse(
+      429,
+      { ok: false, error: 'Too many speed tests. Please wait a moment.' },
+      origin,
+      { 'Retry-After': String(rl.retryAfterSec) }
+    );
   }
 
   const sizeKey = String(event.queryStringParameters?.size ?? '1mb').trim().toLowerCase();
@@ -42,6 +51,7 @@ export async function handler(event) {
       'Content-Type': 'application/octet-stream',
       'Content-Length': String(totalBytes),
       'Content-Encoding': 'identity',
+      'X-Payload-Bytes': String(totalBytes),
     },
     body: payload.toString('base64'),
   };

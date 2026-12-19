@@ -1096,7 +1096,7 @@
         const d = await res.json();
         this.state.lastHttpCheck = d;
         const lines = [
-          `Source:      ${d.source || 'LIVE'} (backend SSRF-protected check)`,
+          `Source:      ${d.source || 'LIVE'} (${d.ssrfMode || 'backend-validated'})`,
           `Result:      ${d.ok ? 'REACHABLE' : 'FAILED'}`,
           `HTTP Status: ${d.status ?? '--'}`,
           `Final URL:   ${d.finalUrl || url}`,
@@ -1237,15 +1237,22 @@
       let status = null;
       let ms = null;
       let error = null;
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), Math.min(Math.max(Number(m.timeoutMs) || 5000, 1000), 10_000) + 3000);
       try {
-        const res = await fetch(apiUrl(`/api/http-check?url=${encodeURIComponent(m.url)}&timeout=${m.timeoutMs}`), { cache: 'no-store' });
+        const res = await fetch(apiUrl(`/api/http-check?url=${encodeURIComponent(m.url)}&timeout=${m.timeoutMs}`), {
+          cache: 'no-store',
+          signal: ctrl.signal,
+        });
         const d = await res.json();
         status = d.status ?? null;
         ms = d.totalMs ?? null;
         ok = Boolean(d.status === m.expectedStatus || (m.expectedStatus === 200 && d.ok));
         error = ok ? null : (d.error || `Expected ${m.expectedStatus}, got ${d.status}`);
-      } catch {
-        error = 'Check request failed';
+      } catch (err) {
+        error = err && err.name === 'AbortError' ? 'Monitor request timed out' : 'Check request failed';
+      } finally {
+        clearTimeout(timer);
       }
       const rec = {
         id: global.AodEngines.uuid(),

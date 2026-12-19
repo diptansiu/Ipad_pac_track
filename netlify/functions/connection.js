@@ -5,6 +5,9 @@ export async function handler(event) {
   if (event.httpMethod === 'OPTIONS') {
     return { statusCode: 204, headers: getCorsHeaders(origin), body: '' };
   }
+  if (event.httpMethod && event.httpMethod !== 'GET') {
+    return jsonResponse(405, { ok: false, error: 'Method not allowed. Use GET.' }, origin);
+  }
   const ip = getClientIpFromHeaders(event.headers);
   return jsonResponse(200, {
     ok: true,
@@ -12,6 +15,8 @@ export async function handler(event) {
     isPrivate: isPrivateOrLoopbackIp(ip),
     serverTime: Date.now(),
     runtime: 'netlify-function',
+    ssrfMode: 'preflight-dns',
+    rateLimitMode: 'fixed-window-in-memory',
     targets: Array.from(PING_TARGETS.entries()).map(([id, cfg]) => ({
       id,
       label: cfg.label,
