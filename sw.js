@@ -2,7 +2,7 @@
  * AETHER // Offline-First Service Worker (iPadOS / Safari optimized)
  * Bump CACHE_VERSION after any code, asset, or Wasm change.
  */
-const CACHE_VERSION = 'aether-offline-v3';
+const CACHE_VERSION = 'aether-offline-v4';
 const APP_SHELL = [
   '/',
   '/index.html',

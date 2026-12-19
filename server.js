@@ -1,6 +1,8 @@
 import express from 'express';
 import crypto from 'crypto';
+import fs from 'fs';
 import path from 'path';
+import zlib from 'zlib';
 import { performance } from 'perf_hooks';
 import { fileURLToPath } from 'url';
 
@@ -81,6 +83,8 @@ function isPrivateOrLoopbackIp(ip) {
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
   if (req.path === '/' || req.path === '/index.html' || req.path === '/sw.js' || req.path === '/service-worker.js') {
     res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
     res.setHeader('Pragma', 'no-cache');
@@ -312,18 +316,72 @@ const PUBLIC_FILES = new Map([
   ['/icons/pwa-maskable-512x512.png',{ file: 'icons/pwa-maskable-512x512.png',   type: 'image/png' }],
 ]);
 
+const COMPRESSIBLE_TYPES = /^(text\/|application\/(javascript|manifest\+json|wasm)|image\/svg\+xml)/;
+const staticCache = new Map();
+
+function servePublicAsset(req, res, entry) {
+  const fullPath = path.join(__dirname, entry.file);
+  let stat;
+  try {
+    stat = fs.statSync(fullPath);
+  } catch {
+    return res.status(404).end();
+  }
+
+  const etag = `W/"${stat.size.toString(16)}-${Math.floor(stat.mtimeMs).toString(16)}"`;
+  res.setHeader('Content-Type', entry.type);
+  res.setHeader('ETag', etag);
+
+  if (req.path.startsWith('/fonts/') || req.path.startsWith('/icons/') || req.path.endsWith('.wasm')) {
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+  }
+
+  if (req.headers['if-none-match'] === etag && !req.path.endsWith('sw.js')) {
+    return res.status(304).end();
+  }
+
+  const shouldCompress = COMPRESSIBLE_TYPES.test(entry.type) && stat.size >= 256;
+  if (!shouldCompress) {
+    res.setHeader('Content-Length', String(stat.size));
+    return res.sendFile(fullPath);
+  }
+
+  res.setHeader('Vary', 'Accept-Encoding');
+  const accept = String(req.headers['accept-encoding'] || '');
+  const encoding = /\bbr\b/.test(accept) ? 'br' : /\bgzip\b/.test(accept) ? 'gzip' : 'identity';
+  const cacheKey = `${entry.file}:${stat.mtimeMs}:${encoding}`;
+
+  let payload = staticCache.get(cacheKey);
+  if (!payload) {
+    const raw = fs.readFileSync(fullPath);
+    if (encoding === 'br') {
+      payload = zlib.brotliCompressSync(raw, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5 } });
+    } else if (encoding === 'gzip') {
+      payload = zlib.gzipSync(raw, { level: 6 });
+    } else {
+      payload = raw;
+    }
+    // Keep cache bounded to current file versions
+    for (const k of staticCache.keys()) {
+      if (k.startsWith(entry.file + ':') && k !== cacheKey) staticCache.delete(k);
+    }
+    staticCache.set(cacheKey, payload);
+  }
+
+  if (encoding !== 'identity') {
+    res.setHeader('Content-Encoding', encoding);
+  }
+  res.setHeader('Content-Length', String(payload.length));
+  return res.end(payload);
+}
+
 app.get('*', (req, res) => {
   const entry = PUBLIC_FILES.get(req.path);
   if (entry) {
-    res.setHeader('Content-Type', entry.type);
-    if (req.path.startsWith('/fonts/') || req.path.startsWith('/icons/') || req.path.endsWith('.wasm')) {
-      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
-    }
-    return res.sendFile(path.join(__dirname, entry.file));
+    return servePublicAsset(req, res, entry);
   }
   if (!path.extname(req.path)) {
-    res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    return res.sendFile(path.join(__dirname, 'index.html'));
+    return servePublicAsset(req, res, PUBLIC_FILES.get('/index.html'));
   }
   return res.status(404).end();
 });

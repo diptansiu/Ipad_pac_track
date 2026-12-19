@@ -15,6 +15,9 @@
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <title>AETHER // AOD Network Tracker &amp; Telemetry HUD</title>
+  <link rel="preload" href="/fonts/space-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/jetbrains-mono-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/wasm/aether_core.wasm" as="fetch" crossorigin>
   <link rel="stylesheet" href="/css/fonts.css">
   <style>
     /* ==========================================================================
@@ -425,6 +428,7 @@
       min-width: 0;
       position: relative;
       overflow: hidden;
+      contain: layout style paint;
       transition: border-color 220ms ease;
     }
     .hud-panel:hover { border-color: rgba(0, 240, 255, 0.24); }
@@ -556,6 +560,7 @@
       background: rgba(4, 6, 10, 0.85);
       border: 1px solid var(--border-hairline);
       overflow: hidden;
+      contain: layout style paint;
     }
     @container hud-root (max-width: 639px) {
       .canvas-stage { height: 165px; }
@@ -714,6 +719,8 @@
       border-radius: 4px;
       background: rgba(255, 255, 255, 0.02);
       border-left: 2px solid transparent;
+      content-visibility: auto;
+      contain-intrinsic-size: auto 24px;
     }
     .log-row[data-proto="PROBE"] { border-left-color: var(--accent-cyan); }
     .log-row[data-proto="SPEED"] { border-left-color: var(--accent-emerald); }
@@ -852,6 +859,27 @@
         animation-duration: 0.01ms !important;
         animation-iteration-count: 1 !important;
         transition-duration: 0.01ms !important;
+      }
+    }
+    @media (prefers-reduced-transparency: reduce) {
+      :root {
+        --bg-glass: #0B101A;
+        --bg-glass-hover: #101826;
+        --bg-glass-strong: #080C14;
+        --glass-blur: none;
+      }
+      .hud-header, .hud-panel, .mobile-dock, .sim-drawer, .offline-toast, .modal-backdrop {
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+      }
+    }
+    @media (forced-colors: active) {
+      .hud-panel, .kpi-card, .hud-btn, .hud-input, .hud-select, .sim-drawer, .modal-card {
+        border: 1px solid CanvasText;
+      }
+      :focus-visible {
+        outline: 2px solid Highlight;
+        outline-offset: 2px;
       }
     }
     /* iPadOS touch ergonomics, safe areas, offline cache controls & install modal */
@@ -1481,6 +1509,8 @@
             userAgentData: Boolean(navigator.userAgentData),
             battery: typeof navigator.getBattery === 'function',
             reducedMotion: Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches),
+            cores: typeof navigator.hardwareConcurrency === 'number' ? navigator.hardwareConcurrency : null,
+            memoryGB: typeof navigator.deviceMemory === 'number' ? navigator.deviceMemory : null,
           };
         },
       };
@@ -1524,6 +1554,10 @@
         logs: [],
         logsPaused: false,
         logFilter: 'ALL',
+        logVersion: 0,
+
+        _persistTimer: null,
+        _historyDirty: false,
 
         dlAbort: null,
         ulXhr: null,
@@ -1577,6 +1611,18 @@
 
         persistHistory() {
           if (!window.AetherRuntime) return;
+          this._historyDirty = true;
+          if (this._persistTimer) return;
+          this._persistTimer = setTimeout(() => this.flushHistory(), 1500);
+        },
+
+        flushHistory() {
+          if (this._persistTimer) {
+            clearTimeout(this._persistTimer);
+            this._persistTimer = null;
+          }
+          if (!this._historyDirty || !window.AetherRuntime) return;
+          this._historyDirty = false;
           AetherRuntime.IDBStore.set('history', 'session', {
             probeHistory: this.probeHistory.slice(-250),
             speedHistory: this.speedHistory.slice(-50),
@@ -1607,6 +1653,7 @@
           const time = new Date().toLocaleTimeString('en-US', { hour12: false });
           this.logs.unshift({ time, proto, message, size });
           if (this.logs.length > 100) this.logs.pop();
+          this.logVersion += 1;
         },
 
         async fetchConnectionInfo() {
@@ -1683,12 +1730,22 @@
           window.addEventListener('online', () => {
             this.online = true;
             this.pushLog('SYS', 'Browser network connection restored', 'ONLINE');
+            Viz.syncLoop();
             this.emit();
           });
           window.addEventListener('offline', () => {
             this.online = false;
             this.pushLog('ERR', 'Browser went offline (navigator.onLine = false)', 'DROP');
+            Viz.syncLoop();
             this.emit();
+          });
+          document.addEventListener('visibilitychange', () => {
+            if (document.hidden) this.flushHistory();
+            Viz.syncLoop();
+          });
+          window.addEventListener('pagehide', () => {
+            this.flushHistory();
+            Viz.stopLoop();
           });
 
           const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
@@ -1774,6 +1831,7 @@
           this.probeOnce();
           this.timer = setInterval(() => this.probeOnce(), this.intervalMs);
           if (this.mode === 'sim') this.startSimStream();
+          Viz.syncLoop();
           this.emit();
         },
 
@@ -1790,11 +1848,18 @@
           if (this.uptimeTimer) { clearInterval(this.uptimeTimer); this.uptimeTimer = null; }
           this.stopSimStream();
           this.pushLog('WARN', 'Monitoring paused by operator.', 'STOP');
+          this.flushHistory();
+          Viz.syncLoop();
           this.emit();
         },
 
         reset() {
           if (this.running) this.stop();
+          if (this._persistTimer) {
+            clearTimeout(this._persistTimer);
+            this._persistTimer = null;
+          }
+          this._historyDirty = false;
           this.sessionId += 1;
           this.sent = 0;
           this.recv = 0;
@@ -1815,6 +1880,7 @@
           $('speed-status-text').textContent = 'IDLE · Ready for throughput test';
           if (window.AetherRuntime) AetherRuntime.IDBStore.clearAll().catch(() => {});
           this.pushLog('SYS', 'Session telemetry reset.', 'CLEAR');
+          Viz.syncLoop();
           this.emit();
         },
 
@@ -2363,47 +2429,131 @@
         waveMode: 'latency',
         hoverX: null,
         packets: [],
+        sizeCache: new WeakMap(),
+        rafId: null,
+        hoverRaf: null,
+        topoVisible: true,
+        _resizeObserver: null,
+        _intersectionObserver: null,
 
         init() {
           this.waveCanvas = $('wave-canvas');
           this.topoCanvas = $('topology-canvas');
           this.microCanvas = $('micro-spark-canvas');
 
-          this.waveCanvas.addEventListener('mousemove', (e) => {
+          if (typeof ResizeObserver !== 'undefined') {
+            this._resizeObserver = new ResizeObserver((entries) => {
+              for (const entry of entries) {
+                const { width, height } = entry.contentRect;
+                if (width > 0 && height > 0) {
+                  this.sizeCache.set(entry.target, { w: width, h: height });
+                } else {
+                  this.sizeCache.delete(entry.target);
+                }
+              }
+              this.drawWave(Telemetry.getSnapshot());
+              this.drawTopology();
+            });
+            [this.waveCanvas, this.topoCanvas, this.microCanvas].forEach((c) => {
+              if (c) this._resizeObserver.observe(c);
+            });
+          }
+
+          if (typeof IntersectionObserver !== 'undefined' && this.topoCanvas) {
+            this._intersectionObserver = new IntersectionObserver((entries) => {
+              const entry = entries[0];
+              if (entry) {
+                this.topoVisible = entry.isIntersecting;
+                this.syncLoop();
+              }
+            }, { threshold: 0.05 });
+            this._intersectionObserver.observe(this.topoCanvas);
+          }
+
+          const scheduleWaveHover = () => {
+            if (this.hoverRaf !== null) return;
+            this.hoverRaf = requestAnimationFrame(() => {
+              this.hoverRaf = null;
+              this.drawWave(Telemetry.getSnapshot());
+            });
+          };
+
+          this.waveCanvas.addEventListener('pointermove', (e) => {
+            const cached = this.sizeCache.get(this.waveCanvas);
             const r = this.waveCanvas.getBoundingClientRect();
-            this.hoverX = r.width > 0 ? (e.clientX - r.left) / r.width : null;
-            this.drawWave(Telemetry.getSnapshot());
-          });
-          this.waveCanvas.addEventListener('mouseleave', () => {
+            const width = cached ? cached.w : r.width;
+            this.hoverX = width > 0 ? Math.min(1, Math.max(0, (e.clientX - r.left) / width)) : null;
+            scheduleWaveHover();
+          }, { passive: true });
+          this.waveCanvas.addEventListener('pointerleave', () => {
             this.hoverX = null;
-            this.drawWave(Telemetry.getSnapshot());
-          });
+            scheduleWaveHover();
+          }, { passive: true });
 
           for (let i = 0; i < 10; i++) {
             this.packets.push({ progress: Math.random(), speed: 0.0038 + Math.random() * 0.0038, lane: i % 2 });
           }
 
-          const tick = () => {
-            if (!document.hidden) this.drawTopology();
-            requestAnimationFrame(tick);
-          };
-          requestAnimationFrame(tick);
+          this.syncLoop();
+        },
+
+        shouldAnimate() {
+          const caps = EnvironmentEngine.getCapabilities();
+          return (
+            Telemetry.online &&
+            (Telemetry.running || Telemetry.mode === 'sim') &&
+            this.topoVisible &&
+            !document.hidden &&
+            !caps.reducedMotion
+          );
+        },
+
+        stopLoop() {
+          if (this.rafId !== null) {
+            cancelAnimationFrame(this.rafId);
+            this.rafId = null;
+          }
+        },
+
+        syncLoop() {
+          if (this.shouldAnimate()) {
+            if (this.rafId === null) {
+              const tick = () => {
+                if (!this.shouldAnimate()) {
+                  this.rafId = null;
+                  this.drawTopology();
+                  return;
+                }
+                this.drawTopology();
+                this.rafId = requestAnimationFrame(tick);
+              };
+              this.rafId = requestAnimationFrame(tick);
+            }
+          } else {
+            this.stopLoop();
+            if (!document.hidden && this.topoVisible) this.drawTopology();
+          }
         },
 
         sync(canvas) {
           if (!canvas) return null;
           const dpr = Math.min(window.devicePixelRatio || 1, 2);
-          const rect = canvas.getBoundingClientRect();
-          if (!rect.width || !rect.height) return null;
-          const w = Math.round(rect.width * dpr);
-          const h = Math.round(rect.height * dpr);
+          let size = this.sizeCache.get(canvas);
+          if (!size) {
+            const rect = canvas.getBoundingClientRect();
+            if (!rect.width || !rect.height) return null;
+            size = { w: rect.width, h: rect.height };
+            this.sizeCache.set(canvas, size);
+          }
+          const w = Math.round(size.w * dpr);
+          const h = Math.round(size.h * dpr);
           if (canvas.width !== w || canvas.height !== h) {
             canvas.width = w;
             canvas.height = h;
           }
           const ctx = canvas.getContext('2d');
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-          return { ctx, w: rect.width, h: rect.height };
+          return { ctx, w: size.w, h: size.h };
         },
 
         drawWave(snap) {
@@ -2629,9 +2779,12 @@
         Viz.drawWave(Telemetry.getSnapshot());
       }
 
+      let lastRenderedLogVersion = -1;
+
       function renderLogs() {
+        if (Telemetry.logVersion === lastRenderedLogVersion) return;
+        lastRenderedLogVersion = Telemetry.logVersion;
         const container = $('log-stream');
-        while (container.firstChild) container.removeChild(container.firstChild);
 
         const filtered = Telemetry.logs.filter((item) => {
           const f = Telemetry.logFilter;
@@ -2641,6 +2794,7 @@
           return item.proto === f;
         });
 
+        const frag = document.createDocumentFragment();
         filtered.slice(0, 45).forEach((item) => {
           const row = document.createElement('div');
           row.className = 'log-row';
@@ -2666,8 +2820,14 @@
           row.appendChild(p);
           row.appendChild(m);
           row.appendChild(s);
-          container.appendChild(row);
+          frag.appendChild(row);
         });
+        if (typeof container.replaceChildren === 'function') {
+          container.replaceChildren(frag);
+        } else {
+          while (container.firstChild) container.removeChild(container.firstChild);
+          container.appendChild(frag);
+        }
       }
 
       function renderApiMatrix() {
@@ -2679,14 +2839,22 @@
           { label: 'Battery API', ok: caps.battery },
           { label: 'Motion', ok: !caps.reducedMotion, custom: caps.reducedMotion ? 'REDUCED' : '60FPS' },
         ];
+        if (caps.cores !== null) items.push({ label: 'CPU', ok: true, custom: `${caps.cores} CORES` });
+        if (caps.memoryGB !== null) items.push({ label: 'MEM', ok: true, custom: `~${caps.memoryGB} GB` });
         const wrap = $('api-matrix');
-        while (wrap.firstChild) wrap.removeChild(wrap.firstChild);
+        const frag = document.createDocumentFragment();
         items.forEach((it) => {
           const chip = document.createElement('span');
           chip.className = 'api-chip ' + (it.ok ? 'is-ok' : 'is-no');
           chip.textContent = `${it.ok ? '●' : '▲'} ${it.label}: ${it.custom || (it.ok ? 'SUPPORTED' : 'FALLBACK')}`;
-          wrap.appendChild(chip);
+          frag.appendChild(chip);
         });
+        if (typeof wrap.replaceChildren === 'function') {
+          wrap.replaceChildren(frag);
+        } else {
+          while (wrap.firstChild) wrap.removeChild(wrap.firstChild);
+          wrap.appendChild(frag);
+        }
       }
 
       function renderUI(snap) {
@@ -2811,6 +2979,7 @@
 
         renderLogs();
         Viz.drawWave(snap);
+        if (Viz.rafId === null) Viz.drawTopology();
       }
 
       /* ========================================================================
@@ -2858,6 +3027,7 @@
           else Telemetry.stopSimStream();
 
           Telemetry.pushLog('SYS', `Switched telemetry engine to ${isSim ? 'SIMULATED' : 'LIVE API'} mode.`, 'MODE');
+          Viz.syncLoop();
           Telemetry.emit();
         };
         $('btn-telemetry-mode').addEventListener('click', toggleMode);
@@ -2910,6 +3080,7 @@
             document.querySelectorAll('[data-log-filter]').forEach((b) => b.classList.remove('is-active'));
             btn.classList.add('is-active');
             Telemetry.logFilter = btn.dataset.logFilter;
+            Telemetry.logVersion += 1;
             renderLogs();
           });
         });
@@ -2935,6 +3106,7 @@
 
         $('btn-log-clear').addEventListener('click', () => {
           Telemetry.logs = [];
+          Telemetry.logVersion += 1;
           renderLogs();
         });
 
@@ -2961,6 +3133,7 @@
             btn.classList.add('is-active');
             $('hud-grid').dataset.mobileTab = btn.dataset.mobileNav;
             Viz.drawWave(Telemetry.getSnapshot());
+            Viz.syncLoop();
           });
         });
 
@@ -2983,6 +3156,16 @@
         $('btn-sim-reset').addEventListener('click', () => LayoutController.resetSim());
 
         document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape') {
+            if (!drawer.hidden) {
+              drawer.hidden = true;
+              $('btn-sim-drawer').setAttribute('aria-expanded', 'false');
+            }
+            if (!iosModal.hidden) {
+              iosModal.hidden = true;
+            }
+            return;
+          }
           const tag = e.target && e.target.tagName;
           if (e.code === 'Space' && tag !== 'INPUT' && tag !== 'SELECT' && tag !== 'BUTTON' && tag !== 'TEXTAREA') {
             e.preventDefault();
