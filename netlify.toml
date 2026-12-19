@@ -1,19 +1,94 @@
 [build]
   publish = "."
-  command = "echo 'No build required'"
+  command = "npm run lint"
+
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
 
 [[headers]]
   for = "/*"
   [headers.values]
-    X-Frame-Options = "DENY"
     X-Content-Type-Options = "nosniff"
-    X-XSS-Protection = "1; mode=block"
     Referrer-Policy = "strict-origin-when-cross-origin"
+    Permissions-Policy = "camera=(), microphone=(), geolocation=(), payment=()"
+
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache, no-store, must-revalidate"
 
 [[headers]]
   for = "/service-worker.js"
   [headers.values]
     Cache-Control = "no-cache, no-store, must-revalidate"
+
+[[headers]]
+  for = "/*.wasm"
+  [headers.values]
+    Content-Type = "application/wasm"
+    Cache-Control = "public, max-age=31536000, immutable"
+
+[[headers]]
+  for = "/manifest.webmanifest"
+  [headers.values]
+    Content-Type = "application/manifest+json; charset=utf-8"
+
+# API redirects must appear before the SPA fallback
+[[redirects]]
+  from = "/api/connection"
+  to = "/.netlify/functions/connection"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/ping"
+  to = "/.netlify/functions/ping"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/speedtest/download"
+  to = "/.netlify/functions/speed-download"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/speedtest/upload"
+  to = "/.netlify/functions/speed-upload"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/http-check"
+  to = "/.netlify/functions/http-check"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/dns-check"
+  to = "/.netlify/functions/dns-check"
+  status = 200
+  force = true
+
+# Block direct access to server/source files on static host
+[[redirects]]
+  from = "/server.js"
+  to = "/404.html"
+  status = 404
+  force = true
+
+[[redirects]]
+  from = "/netlify/*"
+  to = "/404.html"
+  status = 404
+  force = true
+
+[[redirects]]
+  from = "/src/*"
+  to = "/404.html"
+  status = 404
+  force = true
 
 [[redirects]]
   from = "/*"

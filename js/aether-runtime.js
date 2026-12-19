@@ -1,5 +1,5 @@
 /**
- * AETHER // Wasm Core, IndexedDB Persistence & Offline Cache Glue
+ * AETHER // Wasm Core, IndexedDB v2 Persistence, API Config & Offline Cache Glue
  * Zero external dependencies. Single-threaded, Safari/iPadOS safe.
  */
 (function (global) {
@@ -7,8 +7,38 @@
 
   const WASM_URL = '/wasm/aether_core.wasm';
   const IDB_NAME = 'aether_net_db';
-  const IDB_VERSION = 1;
+  const IDB_VERSION = 2;
   const PREFS_FALLBACK_KEY = 'aod_hud_prefs_v2';
+  const API_BASE_KEY = 'aod_api_base_url_v1';
+
+  const ALL_STORES = [
+    'settings',
+    'history',
+    'probes',
+    'speeds',
+    'targets',
+    'profiles',
+    'alerts',
+    'monitors',
+    'monitorResults',
+    'dnsHistory',
+    'logs',
+    'syncQueue',
+  ];
+
+  const DATA_STORES = [
+    'history',
+    'probes',
+    'speeds',
+    'targets',
+    'profiles',
+    'alerts',
+    'monitors',
+    'monitorResults',
+    'dnsHistory',
+    'logs',
+    'syncQueue',
+  ];
 
   /* -------------------------------------------------------------------------
      1. WebAssembly Core Loader (with graceful JS fallback)
@@ -53,7 +83,6 @@
             instance = streamed.instance;
             this.bytes = contentLength || (await resp.arrayBuffer()).byteLength;
           } catch {
-            // Fallback for hosts returning wrong MIME type (e.g., application/octet-stream)
             const buf = await resp.arrayBuffer();
             this.bytes = buf.byteLength;
             const loaded = await WebAssembly.instantiate(buf, {});
@@ -103,11 +132,55 @@
   };
 
   /* -------------------------------------------------------------------------
-     2. IndexedDB Persistence (with localStorage/memory fallback)
+     2. Configurable API Base URL (Express local / Netlify Functions / Node host)
+     ------------------------------------------------------------------------- */
+  const ApiConfig = {
+    getBaseUrl() {
+      if (typeof global.AOD_API_BASE === 'string' && global.AOD_API_BASE.trim()) {
+        return global.AOD_API_BASE.trim().replace(/\/+$/, '');
+      }
+      try {
+        const saved = localStorage.getItem(API_BASE_KEY);
+        if (saved && /^https:\/\//i.test(saved.trim())) {
+          return saved.trim().replace(/\/+$/, '');
+        }
+      } catch {
+        // ignore storage restrictions
+      }
+      return '';
+    },
+    setBaseUrl(raw) {
+      const clean = String(raw || '').trim().replace(/\/+$/, '');
+      if (!clean) {
+        try { localStorage.removeItem(API_BASE_KEY); } catch { /* ignore */ }
+        return { ok: true, value: '' };
+      }
+      let parsed;
+      try {
+        parsed = new URL(clean);
+      } catch {
+        return { ok: false, error: 'Enter a valid https:// API origin or leave blank for same-origin.' };
+      }
+      if (parsed.protocol !== 'https:' && parsed.hostname !== 'localhost' && parsed.hostname !== '127.0.0.1') {
+        return { ok: false, error: 'External API Base URL must use HTTPS.' };
+      }
+      const originOnly = parsed.origin;
+      try { localStorage.setItem(API_BASE_KEY, originOnly); } catch { /* ignore */ }
+      return { ok: true, value: originOnly };
+    },
+    url(path) {
+      const base = this.getBaseUrl();
+      return base ? base + path : path;
+    },
+  };
+
+  /* -------------------------------------------------------------------------
+     3. IndexedDB v2 Persistence (non-destructive migration + full CRUD + backup)
      ------------------------------------------------------------------------- */
   const IDBStore = {
     db: null,
     available: false,
+    version: IDB_VERSION,
 
     open() {
       if (this.db) return Promise.resolve(this.db);
@@ -118,12 +191,18 @@
           const req = indexedDB.open(IDB_NAME, IDB_VERSION);
           req.onupgradeneeded = () => {
             const db = req.result;
-            if (!db.objectStoreNames.contains('settings')) {
-              db.createObjectStore('settings');
-            }
-            if (!db.objectStoreNames.contains('history')) {
-              db.createObjectStore('history');
-            }
+            ALL_STORES.forEach((name) => {
+              if (!db.objectStoreNames.contains(name)) {
+                if (name === 'settings' || name === 'history') {
+                  db.createObjectStore(name);
+                } else {
+                  const store = db.createObjectStore(name, { keyPath: 'id' });
+                  if (name === 'probes' || name === 'speeds' || name === 'monitorResults' || name === 'dnsHistory' || name === 'logs' || name === 'syncQueue') {
+                    store.createIndex('timestamp', 'timestamp', { unique: false });
+                  }
+                }
+              }
+            });
           };
           req.onsuccess = () => {
             this.db = req.result;
@@ -140,7 +219,7 @@
 
     async get(storeName, key) {
       const db = await this.open();
-      if (db) {
+      if (db && db.objectStoreNames.contains(storeName)) {
         return new Promise((resolve) => {
           try {
             const tx = db.transaction(storeName, 'readonly');
@@ -165,7 +244,7 @@
 
     async set(storeName, key, value) {
       const db = await this.open();
-      if (db) {
+      if (db && db.objectStoreNames.contains(storeName)) {
         return new Promise((resolve) => {
           try {
             const tx = db.transaction(storeName, 'readwrite');
@@ -188,25 +267,151 @@
       return false;
     },
 
-    async clearAll() {
+    async putRecord(storeName, record) {
+      if (!record || !record.id) return false;
       const db = await this.open();
-      if (db) {
-        await new Promise((resolve) => {
-          try {
-            const tx = db.transaction(['history'], 'readwrite');
-            tx.objectStore('history').clear();
-            tx.oncomplete = () => resolve(true);
-            tx.onerror = () => resolve(false);
-          } catch {
-            resolve(false);
-          }
-        });
+      if (!db || !db.objectStoreNames.contains(storeName)) return false;
+      return new Promise((resolve) => {
+        try {
+          const tx = db.transaction(storeName, 'readwrite');
+          tx.objectStore(storeName).put(record);
+          tx.oncomplete = () => resolve(true);
+          tx.onerror = () => resolve(false);
+        } catch {
+          resolve(false);
+        }
+      });
+    },
+
+    async getAll(storeName) {
+      const db = await this.open();
+      if (!db || !db.objectStoreNames.contains(storeName)) return [];
+      return new Promise((resolve) => {
+        try {
+          const tx = db.transaction(storeName, 'readonly');
+          const req = tx.objectStore(storeName).getAll();
+          req.onsuccess = () => resolve(Array.isArray(req.result) ? req.result : []);
+          req.onerror = () => resolve([]);
+        } catch {
+          resolve([]);
+        }
+      });
+    },
+
+    async deleteRecord(storeName, id) {
+      const db = await this.open();
+      if (!db || !db.objectStoreNames.contains(storeName)) return false;
+      return new Promise((resolve) => {
+        try {
+          const tx = db.transaction(storeName, 'readwrite');
+          tx.objectStore(storeName).delete(id);
+          tx.oncomplete = () => resolve(true);
+          tx.onerror = () => resolve(false);
+        } catch {
+          resolve(false);
+        }
+      });
+    },
+
+    async clearStore(storeName) {
+      const db = await this.open();
+      if (!db || !db.objectStoreNames.contains(storeName)) return false;
+      return new Promise((resolve) => {
+        try {
+          const tx = db.transaction(storeName, 'readwrite');
+          tx.objectStore(storeName).clear();
+          tx.oncomplete = () => resolve(true);
+          tx.onerror = () => resolve(false);
+        } catch {
+          resolve(false);
+        }
+      });
+    },
+
+    async clearAll() {
+      await Promise.all(['history', 'probes', 'speeds', 'monitorResults', 'dnsHistory', 'logs', 'syncQueue'].map((s) => this.clearStore(s)));
+    },
+
+    async enforceRetention(storeName, maxDays = 30, maxRecords = 2500) {
+      const records = await this.getAll(storeName);
+      if (!records.length) return 0;
+      const cutoff = Date.now() - Math.max(1, maxDays) * 86_400_000;
+      records.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+      let deleted = 0;
+      const toDelete = [];
+      records.forEach((rec, idx) => {
+        if (idx >= maxRecords || (rec.timestamp && rec.timestamp < cutoff)) {
+          toDelete.push(rec.id);
+        }
+      });
+      if (!toDelete.length) return 0;
+      const db = await this.open();
+      if (!db) return 0;
+      await new Promise((resolve) => {
+        try {
+          const tx = db.transaction(storeName, 'readwrite');
+          const store = tx.objectStore(storeName);
+          toDelete.forEach((id) => {
+            store.delete(id);
+            deleted += 1;
+          });
+          tx.oncomplete = () => resolve(true);
+          tx.onerror = () => resolve(false);
+        } catch {
+          resolve(false);
+        }
+      });
+      return deleted;
+    },
+
+    async exportBackup() {
+      const backup = {
+        app: 'AOD Network Tracker',
+        schemaVersion: IDB_VERSION,
+        exportedAt: new Date().toISOString(),
+        stores: {},
+      };
+      const prefs = await this.get('settings', 'prefs');
+      if (prefs) backup.stores.settings = { prefs };
+      const kvHistory = await this.get('history', 'session');
+      if (kvHistory) backup.stores.history = { session: kvHistory };
+      for (const s of DATA_STORES) {
+        if (s === 'history') continue;
+        backup.stores[s] = await this.getAll(s);
       }
+      return backup;
+    },
+
+    async importBackup(parsed) {
+      if (!parsed || typeof parsed !== 'object' || !parsed.stores || typeof parsed.stores !== 'object') {
+        return { ok: false, error: 'Invalid backup file format.' };
+      }
+      let imported = 0;
+      if (parsed.stores.settings && parsed.stores.settings.prefs && typeof parsed.stores.settings.prefs === 'object') {
+        await this.set('settings', 'prefs', parsed.stores.settings.prefs);
+        imported += 1;
+      }
+      if (parsed.stores.history && parsed.stores.history.session && typeof parsed.stores.history.session === 'object') {
+        await this.set('history', 'session', parsed.stores.history.session);
+        imported += 1;
+      }
+      for (const s of DATA_STORES) {
+        if (s === 'history') continue;
+        const rows = parsed.stores[s];
+        if (!Array.isArray(rows)) continue;
+        for (const rec of rows.slice(0, 5000)) {
+          if (rec && typeof rec === 'object' && rec.id) {
+            await this.putRecord(s, rec);
+            imported += 1;
+          }
+        }
+      }
+      return { ok: true, imported };
     },
   };
 
   /* -------------------------------------------------------------------------
-     3. Service Worker & Offline Cache Controller
+     4. Service Worker & Offline Cache Controller
      ------------------------------------------------------------------------- */
   const OfflineCache = {
     registration: null,
@@ -218,12 +423,12 @@
 
       try {
         this.registration = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
+        this.registration.update().catch(() => {});
         await navigator.serviceWorker.ready;
       } catch {
         return { supported: true, registered: false };
       }
 
-      // Request persistent storage (best-effort; Safari enforces its own eviction policy)
       if (navigator.storage && typeof navigator.storage.persist === 'function') {
         try {
           const already = navigator.storage.persisted ? await navigator.storage.persisted() : false;
@@ -302,5 +507,5 @@
     },
   };
 
-  global.AetherRuntime = { WasmCore, IDBStore, OfflineCache };
+  global.AetherRuntime = { WasmCore, ApiConfig, IDBStore, OfflineCache };
 })(window);

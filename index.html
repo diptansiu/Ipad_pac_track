@@ -19,6 +19,7 @@
   <link rel="preload" href="/fonts/jetbrains-mono-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/wasm/aether_core.wasm" as="fetch" crossorigin>
   <link rel="stylesheet" href="/css/fonts.css">
+  <link rel="stylesheet" href="/css/aod-modules.css?v=6">
   <style>
     /* ==========================================================================
        1. DESIGN TOKENS & BROWSER-AWARE MICRO-TUNING
@@ -1062,29 +1063,45 @@
     <!-- MAIN WORKSPACE BODY -->
     <div class="hud-body">
       <nav class="tactical-rail" aria-label="Primary HUD Sections">
-        <button class="rail-btn is-active" data-scroll-target="panel-kpi" type="button" title="Link Telemetry">
+        <button class="rail-btn is-active" data-view="hud" type="button" title="Live HUD & Controls">
           <svg viewBox="0 0 24 24"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>
           <span>HUD</span>
         </button>
-        <button class="rail-btn" data-scroll-target="panel-wave" type="button" title="Waveform & Speed Tests">
+        <button class="rail-btn" data-view="speed" type="button" title="Speed & Bufferbloat Tests">
           <svg viewBox="0 0 24 24"><path d="M3 17l5-5 4 4 6-8 3 3"/></svg>
           <span>SPEED</span>
         </button>
-        <button class="rail-btn" data-scroll-target="panel-topology" type="button" title="Route Topology">
-          <svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="2.5"/><circle cx="19" cy="6" r="2.5"/><circle cx="19" cy="18" r="2.5"/><path d="M7.3 11l9.4-4M7.3 13l9.4 4"/></svg>
-          <span>NODES</span>
+        <button class="rail-btn" data-view="targets" type="button" title="Probe Targets & Multi-Target Comparison">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg>
+          <span>TARGETS</span>
         </button>
-        <button class="rail-btn" data-scroll-target="panel-logs" type="button" title="Packet & Event Stream">
+        <button class="rail-btn" data-view="charts" type="button" title="History & Charts">
+          <svg viewBox="0 0 24 24"><path d="M4 19V5M4 19h16M8 15l4-5 4 3 4-6"/></svg>
+          <span>CHARTS</span>
+        </button>
+        <button class="rail-btn" data-view="diagnostics" type="button" title="Quality, Diagnosis, DNS, HTTP & Privacy">
+          <svg viewBox="0 0 24 24"><path d="M12 3l8 4v5c0 5-3.5 8.5-8 9-4.5-.5-8-4-8-9V7l8-4z"/></svg>
+          <span>DIAG</span>
+        </button>
+        <button class="rail-btn" data-view="monitors" type="button" title="Website & API Uptime Monitors">
+          <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg>
+          <span>MONITORS</span>
+        </button>
+        <button class="rail-btn" data-view="logs" type="button" title="Searchable Event Log">
           <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
           <span>LOGS</span>
         </button>
-        <button class="rail-btn" data-scroll-target="panel-env" type="button" title="Environment & APIs">
-          <svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 9h6v6H9z"/></svg>
-          <span>ENV</span>
+        <button class="rail-btn" data-view="reports" type="button" title="Reports & Multi-Format Exports">
+          <svg viewBox="0 0 24 24"><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6M9 13h6M9 17h6"/></svg>
+          <span>REPORTS</span>
+        </button>
+        <button class="rail-btn" data-view="settings" type="button" title="Profiles, Alerts, API & Cache Settings">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1-2 2-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5v.2h-2.8V20a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1-2-2 .1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H4v-2.8h.2a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1 2-2 .1.1a1.6 1.6 0 0 0 1.8.3h.1a1.6 1.6 0 0 0 1-1.5V4h2.8v.2a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1 2 2-.1.1a1.6 1.6 0 0 0-.3 1.8v.1a1.6 1.6 0 0 0 1.5 1h.2v2.8h-.2a1.6 1.6 0 0 0-1.5 1z"/></svg>
+          <span>SETTINGS</span>
         </button>
       </nav>
 
-      <main id="hud-grid" class="hud-grid" data-mobile-tab="overview">
+      <main id="hud-grid" class="hud-grid" data-active-view="hud" data-mobile-tab="overview">
         <!-- MODULE 1: LIVE KPI STRIP + MONITOR CONTROLS -->
         <section id="panel-kpi" class="hud-panel panel-kpi" aria-label="Core Network Metrics and Controls">
           <div class="panel-head">
@@ -1127,26 +1144,34 @@
           </div>
 
           <div class="kpi-grid">
-            <div class="kpi-card">
-              <div class="kpi-label"><span>Status</span><span id="kpi-online-dot" class="mono">●</span></div>
+            <div class="kpi-card" title="Browser online/offline status reported by navigator.onLine and probe health">
+              <div class="kpi-label"><span>Status</span><span id="hud-source-chip" class="source-chip" data-src="LIVE">LIVE</span></div>
               <div id="kpi-status-val" class="kpi-value is-cyan">READY</div>
               <div id="kpi-status-sub" class="kpi-sub">Press Start or Space</div>
             </div>
-            <div class="kpi-card">
+            <div class="kpi-card" title="HTTP/HTTPS round-trip probe timing (not raw ICMP ping)">
               <div class="kpi-label"><span>Probe RTT</span><span>ms</span></div>
               <div id="kpi-rtt-val" class="kpi-value is-cyan">--</div>
               <div id="kpi-rtt-sub" class="kpi-sub">Min -- · Max -- · Jit --</div>
             </div>
-            <div class="kpi-card">
+            <div class="kpi-card" title="Measured download throughput against the active API endpoint">
               <div class="kpi-label"><span>Downlink</span><span>Mbps</span></div>
               <div id="kpi-downlink-val" class="kpi-value">--</div>
               <div id="kpi-downlink-sub" class="kpi-sub">Run Download test</div>
             </div>
-            <div class="kpi-card">
+            <div class="kpi-card" title="Measured upload throughput against the active API endpoint">
               <div class="kpi-label"><span>Uplink</span><span>Mbps</span></div>
               <div id="kpi-uplink-val" class="kpi-value">--</div>
               <div id="kpi-uplink-sub" class="kpi-sub">Run Upload test</div>
             </div>
+          </div>
+          <div class="aod-kpi-extra" aria-label="Extended connection overview metrics">
+            <div class="aod-mini-kv" title="Percentage of failed probes in current session"><div class="env-key">Packet Loss</div><div id="hud-extra-loss" class="env-val">--%</div></div>
+            <div class="aod-mini-kv" title="Total probes / successful / failed"><div class="env-key">Probes OK/Fail</div><div id="hud-extra-counts" class="env-val">0 / 0 / 0</div></div>
+            <div class="aod-mini-kv" title="Total speed-test data transferred"><div class="env-key">Test Data Used</div><div id="hud-extra-data" class="env-val">0 B</div></div>
+            <div class="aod-mini-kv" title="Most recent online/offline state change"><div class="env-key">Last Link Change</div><div id="hud-extra-change" class="env-val">Session start</div></div>
+            <div class="aod-mini-kv" title="Active saved network profile"><div class="env-key">Profile</div><div id="hud-extra-profile" class="env-val">Home Wi-Fi</div></div>
+            <div class="aod-mini-kv" title="Timestamp and source of the last probe"><div class="env-key">Freshness</div><div id="hud-extra-fresh" class="env-val">Waiting</div></div>
           </div>
         </section>
 
@@ -1224,9 +1249,10 @@
 
           <div class="speed-strip" aria-label="Speed test controls">
             <select id="speed-size" class="hud-select" aria-label="Speed test payload size">
-              <option value="1mb">1 MB</option>
-              <option value="5mb">5 MB</option>
-              <option value="10mb">10 MB</option>
+              <option value="512kb">512 KB</option>
+              <option value="1mb" selected>1 MB</option>
+              <option value="5mb">5 MB (Data Warning)</option>
+              <option value="10mb">10 MB (Local Node Only)</option>
             </select>
             <button id="btn-run-dl" class="hud-btn hud-btn--cyan" type="button">↓ RUN DOWN</button>
             <button id="btn-run-ul" class="hud-btn hud-btn--start" type="button">↑ RUN UP</button>
@@ -1265,13 +1291,19 @@
                 <button class="seg-btn is-active" data-log-filter="ALL" type="button">ALL</button>
                 <button class="seg-btn" data-log-filter="PROBE" type="button">PROBE</button>
                 <button class="seg-btn" data-log-filter="SPEED" type="button">SPEED</button>
+                <button class="seg-btn" data-log-filter="HTTP" type="button">HTTP</button>
                 <button class="seg-btn" data-log-filter="SYS" type="button">SYS</button>
                 <button class="seg-btn" data-log-filter="WARN" type="button">WARN</button>
               </div>
               <button id="btn-log-pause" class="hud-btn" type="button" aria-pressed="false">PAUSE</button>
               <button id="btn-log-copy" class="hud-btn" type="button">COPY</button>
+              <button id="btn-log-export" class="hud-btn" type="button">EXPORT</button>
               <button id="btn-log-clear" class="hud-btn" type="button">CLEAR</button>
             </div>
+          </div>
+          <div class="aod-log-search">
+            <input id="log-search-input" class="hud-input" type="search" placeholder="Search logs (target, error, message)..." aria-label="Search logs">
+            <label class="ctrl-label" style="display:flex;align-items:center;gap:4px;"><input id="log-pinned-only" type="checkbox"> Pinned only</label>
           </div>
           <div id="log-stream" class="log-stream" role="log" aria-live="polite"></div>
         </section>
@@ -1337,6 +1369,302 @@
           </div>
         </section>
 
+        <!-- NEW MODULAR VIEWS: SPEED, TARGETS, CHARTS, DIAGNOSTICS, MONITORS, REPORTS, SETTINGS -->
+        <section class="hud-panel aod-view-section aod-extra-view aod-view-speed" aria-label="Speed Test Details and Bufferbloat">
+          <div class="panel-head">
+            <h2 class="panel-title">Speed Metrics &amp; Bufferbloat Test</h2>
+            <div class="ctrl-field">
+              <label class="ctrl-label" for="speed-usecase-select">USE CASE</label>
+              <select id="speed-usecase-select" class="hud-select">
+                <option value="browsing">General Browsing</option>
+                <option value="calls" selected>Video Calls</option>
+                <option value="streaming">HD / 4K Streaming</option>
+                <option value="gaming">Online Gaming</option>
+                <option value="cloud-gaming">Cloud Gaming</option>
+                <option value="downloads">Large Downloads</option>
+                <option value="remote-desktop">Remote Desktop</option>
+              </select>
+            </div>
+          </div>
+          <div class="aod-subgrid--tight">
+            <div class="aod-mini-kv"><div class="env-key">Avg Speed</div><div id="spd-avg-val" class="env-val">--</div></div>
+            <div class="aod-mini-kv"><div class="env-key">Peak Speed</div><div id="spd-peak-val" class="env-val">--</div></div>
+            <div class="aod-mini-kv"><div class="env-key">Duration</div><div id="spd-dur-val" class="env-val">--</div></div>
+            <div class="aod-mini-kv"><div class="env-key">Bytes</div><div id="spd-bytes-val" class="env-val">--</div></div>
+            <div class="aod-mini-kv"><div class="env-key">Server</div><div id="spd-srv-val" class="env-val">Same-Origin API</div></div>
+          </div>
+          <div id="spd-quality-note" class="aod-banner">Run probes and speed tests to compute a use-case quality explanation.</div>
+          <div class="aod-card" style="flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">
+            <div style="display:flex;align-items:center;gap:12px;">
+              <div id="bb-grade-badge" class="aod-grade" data-grade="--">--</div>
+              <div>
+                <div class="panel-title">Bufferbloat Grade (Opt-In)</div>
+                <div id="bb-summary-text" class="aod-card-note">Measures idle RTT vs. RTT under 1MB download &amp; 512KB upload load. Consumes ~1.5 MB.</div>
+              </div>
+            </div>
+            <button id="btn-run-bufferbloat" class="hud-btn hud-btn--cyan" type="button">RUN BUFFERBLOAT (1.5 MB)</button>
+          </div>
+          <div class="aod-table-wrap">
+            <table class="aod-table">
+              <thead><tr><th>Time</th><th>Type</th><th>Speed</th><th>Size</th><th>Duration</th><th>Source</th></tr></thead>
+              <tbody id="speed-history-tbody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="hud-panel aod-view-section aod-extra-view aod-view-targets" aria-label="Probe Target Manager and Multi-Target Comparison">
+          <div class="panel-head">
+            <h2 class="panel-title">Probe Target Manager &amp; Multi-Target Comparison</h2>
+            <button id="btn-run-compare" class="hud-btn hud-btn--cyan" type="button">COMPARE ENABLED TARGETS</button>
+          </div>
+          <div id="compare-interpretation" class="aod-banner">Compare multiple targets to distinguish target-specific failures from local/ISP outages.</div>
+          <div class="aod-table-wrap">
+            <table class="aod-table">
+              <thead><tr><th>Target</th><th>Current RTT</th><th>Avg RTT</th><th>Loss</th><th>Availability</th><th>Last OK</th><th>Status</th></tr></thead>
+              <tbody id="compare-tbody"></tbody>
+            </table>
+          </div>
+          <h3 class="panel-title" style="margin-top:8px;">Saved Targets</h3>
+          <form id="target-form" class="aod-form-row" autocomplete="off">
+            <input id="tgt-name" class="hud-input" type="text" placeholder="Display name (e.g. Status Page)" required>
+            <input id="tgt-url" class="hud-input" type="url" placeholder="https://example.com/health" required>
+            <select id="tgt-type" class="hud-select">
+              <option value="browser">Browser HEAD/GET (HTTPS)</option>
+              <option value="echo">Echo</option>
+            </select>
+            <input id="tgt-timeout" class="hud-input hud-input--sm" type="number" value="3000" min="500" max="15000" aria-label="Target timeout ms">
+            <input id="tgt-interval" class="hud-input hud-input--sm" type="number" value="2000" min="500" max="60000" aria-label="Target interval ms">
+            <button class="hud-btn hud-btn--start" type="submit">SAVE TARGET</button>
+          </form>
+          <div id="tgt-form-error" class="ctrl-error" hidden></div>
+          <div class="aod-table-wrap">
+            <table class="aod-table">
+              <thead><tr><th>Name</th><th>Type</th><th>Key / URL</th><th>TO / INT</th><th>State</th><th>Actions</th></tr></thead>
+              <tbody id="targets-tbody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="hud-panel aod-view-section aod-extra-view aod-view-charts" aria-label="History and Advanced Charts">
+          <div class="panel-head">
+            <h2 class="panel-title">History &amp; Trend Charts</h2>
+            <div class="aod-form-row">
+              <select id="chart-range" class="hud-select">
+                <option value="today">Today</option>
+                <option value="yesterday">Yesterday</option>
+                <option value="7d" selected>Last 7 days</option>
+                <option value="30d">Last 30 days</option>
+              </select>
+              <select id="chart-metric" class="hud-select">
+                <option value="latency" selected>Latency (Min/Avg/Max Band)</option>
+                <option value="jitter">Jitter</option>
+                <option value="loss">Packet Loss</option>
+                <option value="speed">Download &amp; Upload Speed</option>
+                <option value="stability">Stability Score</option>
+                <option value="timeline">Online / Offline Timeline</option>
+                <option value="target-compare">Target Comparison</option>
+                <option value="profile-compare">Profile Comparison</option>
+              </select>
+              <select id="chart-target" class="hud-select"><option value="ALL">All Targets</option></select>
+              <select id="chart-profile" class="hud-select"><option value="ALL">All Profiles</option></select>
+              <label class="ctrl-label" style="display:flex;align-items:center;gap:4px;"><input id="chart-failures-only" type="checkbox"> Failures</label>
+              <button id="btn-chart-zoom-in" class="hud-btn" type="button">ZOOM +</button>
+              <button id="btn-chart-reset-zoom" class="hud-btn" type="button">RESET ZOOM</button>
+            </div>
+          </div>
+          <div class="aod-subgrid--tight">
+            <div class="aod-mini-kv"><div class="env-key">Probes</div><div id="hist-kpi-probes" class="env-val">0</div></div>
+            <div class="aod-mini-kv"><div class="env-key">Availability</div><div id="hist-kpi-avail" class="env-val">--%</div></div>
+            <div class="aod-mini-kv"><div class="env-key">Avg RTT</div><div id="hist-kpi-rtt" class="env-val">-- ms</div></div>
+            <div class="aod-mini-kv"><div class="env-key">Min / Max Band</div><div id="hist-kpi-band" class="env-val">-- / -- ms</div></div>
+          </div>
+          <div class="canvas-stage aod-chart-stage">
+            <canvas id="history-chart-canvas"></canvas>
+          </div>
+          <div id="history-chart-summary" class="aod-banner" aria-live="polite">Accessible chart summary will appear here.</div>
+          <div class="panel-head">
+            <h3 class="panel-title">Daily / Weekly Summary</h3>
+            <select id="chart-bucket-mode" class="hud-select">
+              <option value="daily" selected>Daily</option>
+              <option value="weekly">Weekly</option>
+            </select>
+          </div>
+          <div class="aod-table-wrap">
+            <table class="aod-table">
+              <thead><tr><th>Period</th><th>Probes</th><th>Availability</th><th>Avg RTT</th><th>Min / Max</th></tr></thead>
+              <tbody id="history-buckets-tbody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="hud-panel aod-view-section aod-extra-view aod-view-diagnostics" aria-label="Network Diagnostics, DNS, HTTP, and Privacy">
+          <div class="panel-head">
+            <h2 class="panel-title">Network Quality Interpretation</h2>
+            <span class="source-chip" data-src="LIVE">RULE-BASED</span>
+          </div>
+          <div id="diag-quality-grid" class="aod-subgrid"></div>
+
+          <h3 class="panel-title" style="margin-top:8px;">Rule-Based Problem Diagnosis</h3>
+          <div id="diag-findings-grid" class="aod-subgrid"></div>
+
+          <div class="panel-head" style="margin-top:8px;">
+            <h3 class="panel-title">DNS-over-HTTPS (DoH) Comparison</h3>
+            <div class="aod-form-row">
+              <input id="dns-domain-input" class="hud-input" type="text" value="example.com" placeholder="Domain (e.g. example.com)" aria-label="Domain to query">
+              <button id="btn-run-dns" class="hud-btn hud-btn--cyan" type="button">COMPARE DOH RESOLVERS</button>
+            </div>
+          </div>
+          <div id="dns-status-note" class="aod-banner">Measures Cloudflare, Google, and Quad9 HTTPS DoH endpoints (IPv4 A / IPv6 AAAA). Does NOT inspect OS system DNS settings.</div>
+          <div class="aod-table-wrap">
+            <table class="aod-table">
+              <thead><tr><th>Resolver</th><th>Query</th><th>Latency</th><th>Status</th><th>Answers</th></tr></thead>
+              <tbody id="dns-tbody"></tbody>
+            </table>
+          </div>
+
+          <div class="panel-head" style="margin-top:8px;">
+            <h3 class="panel-title">Website / API HTTP Diagnostics</h3>
+            <div class="aod-form-row">
+              <input id="http-check-url" class="hud-input" type="url" value="https://example.com/" placeholder="https://example.com/health" aria-label="HTTPS URL to inspect">
+              <button id="btn-run-http" class="hud-btn hud-btn--cyan" type="button">INSPECT URL</button>
+            </div>
+          </div>
+          <pre id="http-check-result" class="aod-pre">Enter a public HTTPS URL and click INSPECT URL (SSRF-protected backend check; rejects private/loopback/internal hosts).</pre>
+
+          <div class="panel-head" style="margin-top:8px;">
+            <h3 class="panel-title">Opt-In Privacy &amp; IP Inspector</h3>
+            <div class="aod-form-row">
+              <label class="ctrl-label" style="display:flex;align-items:center;gap:6px;"><input id="privacy-optin-toggle" type="checkbox"> Enable Public IP Lookup (opt-in)</label>
+              <button id="btn-check-webrtc" class="hud-btn" type="button">CHECK WEBRTC EXPOSURE</button>
+            </div>
+          </div>
+          <div class="aod-banner aod-banner--warn">Privacy notice: IP geolocation is approximate and NEVER stored or queried until you check the opt-in box above.</div>
+          <div class="aod-subgrid--tight">
+            <div class="aod-mini-kv"><div class="env-key">Public IP</div><div id="privacy-ip-val" class="env-val">Opt-in disabled</div></div>
+            <div class="aod-mini-kv"><div class="env-key">Approx. Region</div><div id="privacy-region-val" class="env-val">Disabled</div></div>
+            <div class="aod-mini-kv"><div class="env-key">ISP / ASN</div><div id="privacy-isp-val" class="env-val">Disabled</div></div>
+            <div class="aod-mini-kv"><div class="env-key">Timezone / Lang</div><div id="privacy-tz-val" class="env-val">--</div></div>
+            <div class="aod-mini-kv"><div class="env-key">Screen / DPR</div><div id="privacy-screen-val" class="env-val">--</div></div>
+            <div class="aod-mini-kv"><div class="env-key">WebRTC Exposure</div><div id="privacy-webrtc-val" class="env-val">Not tested</div></div>
+          </div>
+          <div id="privacy-flags-val" class="env-key mono"></div>
+
+          <h3 class="panel-title" style="margin-top:8px;">Browser Capabilities &amp; Limitations</h3>
+          <div class="aod-table-wrap">
+            <table class="aod-table">
+              <thead><tr><th>Capability</th><th>Status</th><th>Explanation</th></tr></thead>
+              <tbody id="limitations-tbody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="hud-panel aod-view-section aod-extra-view aod-view-monitors" aria-label="Website and API Uptime Monitors">
+          <div class="panel-head">
+            <h2 class="panel-title">Website &amp; API Uptime Monitors</h2>
+            <button id="btn-run-monitors-now" class="hud-btn hud-btn--cyan" type="button">CHECK ALL NOW</button>
+          </div>
+          <div class="aod-banner aod-banner--warn">Browser-only monitoring runs while this app is open. Permanent 24/7 scheduled monitoring requires a backend cron/worker service.</div>
+          <form id="monitor-form" class="aod-form-row" autocomplete="off">
+            <input id="mon-name" class="hud-input" type="text" placeholder="Monitor name" required>
+            <input id="mon-url" class="hud-input" type="url" placeholder="https://example.com/health" required>
+            <input id="mon-status" class="hud-input hud-input--sm" type="number" value="200" aria-label="Expected status code">
+            <input id="mon-interval" class="hud-input hud-input--sm" type="number" value="120" min="30" aria-label="Check interval seconds">
+            <input id="mon-timeout" class="hud-input hud-input--sm" type="number" value="5000" min="1000" max="10000" aria-label="Timeout ms">
+            <button class="hud-btn hud-btn--start" type="submit">ADD MONITOR</button>
+          </form>
+          <div id="mon-error" class="ctrl-error" hidden></div>
+          <div class="aod-table-wrap">
+            <table class="aod-table">
+              <thead><tr><th>Name</th><th>URL</th><th>Status</th><th>Latency</th><th>Uptime</th><th>Actions</th></tr></thead>
+              <tbody id="monitors-tbody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="hud-panel aod-view-section aod-extra-view aod-view-reports" aria-label="Report Builder and Multi-Format Exports">
+          <div class="panel-head">
+            <h2 class="panel-title">Reports &amp; Multi-Format Exports</h2>
+            <div class="aod-form-row">
+              <select id="rep-range" class="hud-select">
+                <option value="today">Today</option>
+                <option value="yesterday">Yesterday</option>
+                <option value="7d" selected>Last 7 days</option>
+                <option value="30d">Last 30 days</option>
+              </select>
+              <select id="rep-profile" class="hud-select"><option value="ALL">All Profiles</option></select>
+              <label class="ctrl-label" style="display:flex;align-items:center;gap:4px;"><input id="rep-failures-only" type="checkbox"> Failures only</label>
+            </div>
+          </div>
+          <div class="aod-form-row">
+            <button id="btn-rep-csv" class="hud-btn hud-btn--cyan" type="button">EXPORT CSV</button>
+            <button id="btn-rep-json" class="hud-btn" type="button">EXPORT JSON</button>
+            <button id="btn-rep-md" class="hud-btn" type="button">EXPORT MARKDOWN</button>
+            <button id="btn-rep-txt" class="hud-btn" type="button">EXPORT TXT</button>
+            <button id="btn-rep-print" class="hud-btn hud-btn--start" type="button">PRINT / SAVE PDF</button>
+          </div>
+          <pre id="report-preview-pre" class="aod-pre"></pre>
+        </section>
+
+        <section class="hud-panel aod-view-section aod-extra-view aod-view-settings" aria-label="Network Profiles, Alerts, API Config, and Backups">
+          <h2 class="panel-title">Saved Network Profiles</h2>
+          <form id="profile-form" class="aod-form-row" autocomplete="off">
+            <input id="prof-name" class="hud-input" type="text" placeholder="Profile name (e.g. Home Fiber)" required>
+            <input id="prof-notes" class="hud-input" type="text" placeholder="Notes">
+            <select id="prof-size" class="hud-select">
+              <option value="512kb">512 KB</option>
+              <option value="1mb" selected>1 MB</option>
+              <option value="5mb">5 MB</option>
+            </select>
+            <button class="hud-btn hud-btn--start" type="submit">ADD PROFILE</button>
+          </form>
+          <div class="aod-table-wrap">
+            <table class="aod-table">
+              <thead><tr><th>Profile</th><th>Notes</th><th>Default Size</th><th>Action</th></tr></thead>
+              <tbody id="profiles-tbody"></tbody>
+            </table>
+          </div>
+
+          <div class="panel-head" style="margin-top:8px;">
+            <h3 class="panel-title">Alert Rules &amp; Browser Notifications</h3>
+            <button id="btn-enable-notif" class="hud-btn" type="button">ENABLE NOTIFICATIONS</button>
+          </div>
+          <div id="notif-status-text" class="aod-card-note">In-app alerts are active. Browser notifications require permission (iPadOS does not guarantee background alerts when closed).</div>
+          <div class="aod-table-wrap">
+            <table class="aod-table">
+              <thead><tr><th>Rule</th><th>Threshold</th><th>State</th></tr></thead>
+              <tbody id="alerts-tbody"></tbody>
+            </table>
+          </div>
+          <div id="alert-history-list" class="aod-subgrid"></div>
+
+          <h3 class="panel-title" style="margin-top:8px;">API Endpoint, Retention &amp; Local Backup</h3>
+          <div class="aod-form-row">
+            <input id="setting-api-base" class="hud-input" type="url" placeholder="Optional external HTTPS API base URL (blank = same-origin /api/*)">
+            <button id="btn-save-api-base" class="hud-btn hud-btn--cyan" type="button">SAVE API URL</button>
+          </div>
+          <div class="aod-form-row">
+            <label class="ctrl-label" for="setting-ret-days">RETENTION DAYS</label>
+            <input id="setting-ret-days" class="hud-input hud-input--sm" type="number" value="30" min="1" max="365">
+            <label class="ctrl-label" for="setting-ret-max">MAX PROBES</label>
+            <input id="setting-ret-max" class="hud-input hud-input--sm" type="number" value="2500" min="100" max="20000">
+            <button id="btn-save-retention" class="hud-btn" type="button">APPLY RETENTION</button>
+          </div>
+          <div id="setting-api-msg" class="aod-card-note"></div>
+          <div class="aod-form-row">
+            <button id="btn-backup-export" class="hud-btn hud-btn--cyan" type="button">EXPORT JSON BACKUP</button>
+            <label class="hud-btn" style="cursor:pointer;">IMPORT BACKUP<input id="input-backup-import" type="file" accept="application/json" hidden></label>
+            <span class="aod-card-note">Last backup/sync: <strong id="setting-last-sync">Never</strong></span>
+          </div>
+          <div id="setting-backup-msg" class="aod-card-note"></div>
+
+          <h3 class="panel-title" style="margin-top:8px;">Optional Management Integrations (Phase 5)</h3>
+          <div class="aod-subgrid">
+            <div class="aod-card" data-tone="info"><div class="aod-card-title"><span>Router &amp; Connected Devices</span><span class="source-chip" data-src="UNAVAILABLE">Requires router integration</span></div><div class="aod-card-note">LAN device discovery, SSID/signal stats, per-device quotas, and schedules require an authorized router API.</div></div>
+            <div class="aod-card" data-tone="info"><div class="aod-card-title"><span>DNS Filtering &amp; Blocklists</span><span class="source-chip" data-src="UNAVAILABLE">Requires local agent</span></div><div class="aod-card-note">Connect to a local Pi-hole/AdGuard Home companion agent for blocklist management.</div></div>
+            <div class="aod-card" data-tone="info"><div class="aod-card-title"><span>Cloud Sync &amp; Webhooks</span><span class="source-chip" data-src="UNAVAILABLE">Requires backend</span></div><div class="aod-card-note">Multi-device sync and Email/Telegram/Discord alerts require a hosted backend service.</div></div>
+          </div>
+        </section>
+
         <!-- TIER 5: MICRO / MINI-WIDGET (< 380px) -->
         <section id="panel-micro" class="hud-panel panel-micro" aria-label="Micro Telemetry Widget">
           <div class="micro-row">
@@ -1360,10 +1688,15 @@
 
     <!-- MOBILE BOTTOM COMMAND DOCK (380px - 639px) -->
     <nav class="mobile-dock" aria-label="Mobile HUD Navigation">
-      <button class="dock-btn is-active" data-mobile-nav="overview" type="button">OVERVIEW</button>
-      <button class="dock-btn" data-mobile-nav="topology" type="button">TOPOLOGY</button>
-      <button class="dock-btn" data-mobile-nav="logs" type="button">LOGS</button>
-      <button class="dock-btn" data-mobile-nav="system" type="button">SYSTEM</button>
+      <button class="dock-btn is-active" data-view="hud" type="button">HUD</button>
+      <button class="dock-btn" data-view="speed" type="button">SPEED</button>
+      <button class="dock-btn" data-view="targets" type="button">TARGETS</button>
+      <button class="dock-btn" data-view="charts" type="button">CHARTS</button>
+      <button class="dock-btn" data-view="diagnostics" type="button">DIAG</button>
+      <button class="dock-btn" data-view="monitors" type="button">MONITORS</button>
+      <button class="dock-btn" data-view="logs" type="button">LOGS</button>
+      <button class="dock-btn" data-view="reports" type="button">REPORTS</button>
+      <button class="dock-btn" data-view="settings" type="button">SETTINGS</button>
     </nav>
   </div>
 
@@ -1389,7 +1722,29 @@
     </div>
   </div>
 
-  <script src="/js/aether-runtime.js"></script>
+  <div id="data-warn-modal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="data-warn-title">
+    <div class="modal-card">
+      <div class="panel-head">
+        <h3 id="data-warn-title" class="panel-title">Large Speed Test Warning</h3>
+      </div>
+      <div id="data-warn-text" class="modal-steps">This test transfers 5 MB or more of data. Continue?</div>
+      <div class="aod-form-row" style="justify-content:flex-end;">
+        <button id="btn-data-warn-cancel" class="hud-btn" type="button">CANCEL</button>
+        <button id="btn-data-warn-proceed" class="hud-btn hud-btn--cyan" type="button">PROCEED</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="aod-alert-toast" class="aod-alert-toast" hidden role="alert" aria-live="assertive">
+    <span id="aod-alert-toast-text"></span>
+    <button id="btn-alert-toast-close" class="hud-btn" type="button" style="min-height:28px;">OK</button>
+  </div>
+
+  <pre id="aod-report-print" class="aod-report-print"></pre>
+
+  <script src="/js/aether-runtime.js?v=6"></script>
+  <script src="/js/aod-engines.js?v=6"></script>
+  <script src="/js/aod-views.js?v=6"></script>
   <script>
     (() => {
       'use strict';
@@ -1398,14 +1753,28 @@
       const TARGET_LABELS = {
         '8.8.8.8': '8.8.8.8 (Google DNS)',
         '1.1.1.1': '1.1.1.1 (Cloudflare)',
+        'quad9': '9.9.9.9 (Quad9)',
         'gstatic': 'gstatic.com (204)',
         'example.com': 'example.com',
         'echo': 'This Server (Client RTT)',
       };
       const SIZE_BYTES = {
+        '512kb': 512 * 1024,
         '1mb': 1 * 1024 * 1024,
         '5mb': 5 * 1024 * 1024,
         '10mb': 10 * 1024 * 1024,
+      };
+      const apiUrl = (p) => (window.AetherRuntime ? AetherRuntime.ApiConfig.url(p) : p);
+      let pendingLargeTest = null;
+      const confirmDataUsage = (sizeKey, label, onConfirm) => {
+        if ((SIZE_BYTES[sizeKey] || 0) < 5 * 1024 * 1024) {
+          onConfirm();
+          return;
+        }
+        const modal = $('data-warn-modal');
+        $('data-warn-text').textContent = `This ${label} test transfers ${sizeKey.toUpperCase()} of real data. On metered/cellular plans this may count against your allowance. Continue?`;
+        pendingLargeTest = onConfirm;
+        modal.hidden = false;
       };
       const $ = (id) => document.getElementById(id);
 
@@ -1658,32 +2027,19 @@
 
         async fetchConnectionInfo() {
           try {
-            const res = await fetch('/api/connection', { cache: 'no-store' });
+            const res = await fetch(apiUrl('/api/connection'), { cache: 'no-store' });
             if (res.ok) {
               const data = await res.json();
               if (data.ip && !data.isPrivate) {
                 this.clientIp = data.ip;
-                this.emit();
-                return;
-              }
-              if (data.ip && data.isPrivate) {
+              } else if (data.ip && data.isPrivate) {
                 this.clientIp = data.ip + ' (local)';
+              } else {
+                this.clientIp = 'Enable Privacy opt-in';
               }
             }
           } catch {
-            // fall through to public lookup
-          }
-          try {
-            const ctrl = new AbortController();
-            const timer = setTimeout(() => ctrl.abort(), 2500);
-            const res = await fetch('https://api.ipify.org?format=json', { signal: ctrl.signal });
-            clearTimeout(timer);
-            if (res.ok) {
-              const d = await res.json();
-              if (d.ip) this.clientIp = d.ip;
-            }
-          } catch {
-            if (this.clientIp === 'Checking...') this.clientIp = 'Unavailable';
+            this.clientIp = 'Unavailable (offline)';
           }
           this.emit();
         },
@@ -1976,7 +2332,7 @@
               const guard = setTimeout(() => ctrl.abort(), this.timeoutMs + 2500);
               const t0 = performance.now();
               try {
-                const res = await fetch(`/api/ping?target=${encodeURIComponent(targetKey)}&timeout=${this.timeoutMs}`, {
+                const res = await fetch(apiUrl(`/api/ping?target=${encodeURIComponent(targetKey)}&timeout=${this.timeoutMs}`), {
                   cache: 'no-store',
                   signal: ctrl.signal,
                 });
@@ -2022,6 +2378,21 @@
             if (this.rttSeries.length > 60) this.rttSeries.shift();
             if (this.probeHistory.length > 250) this.probeHistory.shift();
             this.persistHistory();
+            if (window.AodViews) {
+              AodViews.recordProbe({
+                timestamp: Date.now(),
+                targetId: targetKey,
+                targetLabel,
+                mode: this.mode === 'sim' ? 'sim' : (targetKey === 'custom' ? 'browser' : (targetKey === 'echo' ? 'echo' : 'server')),
+                source: this.mode === 'sim' ? 'SIMULATED' : 'LIVE',
+                ok,
+                rttMs: ok ? rttMs : null,
+                error: ok ? null : errLabel,
+                jitter: this.jitter,
+                lossPct: this.sent > 0 ? (this.lost / this.sent) * 100 : 0,
+                sent: this.sent,
+              });
+            }
             this.emit();
           } finally {
             this.inFlightPing = false;
@@ -2057,7 +2428,7 @@
           let received = 0;
 
           try {
-            const res = await fetch(`/api/speedtest/download?size=${encodeURIComponent(sizeKey)}&_=${Date.now()}`, {
+            const res = await fetch(apiUrl(`/api/speedtest/download?size=${encodeURIComponent(sizeKey)}&_=${Date.now()}`), {
               cache: 'no-store',
               signal: ctrl.signal,
             });
@@ -2101,6 +2472,9 @@
             this.downSeries.push(mbps);
             if (this.downSeries.length > 60) this.downSeries.shift();
             this.speedHistory.push({ ts: Date.now(), type: 'download', size: sizeKey, mbps, durationSec: Number(dur.toFixed(2)) });
+            if (window.AodViews) {
+              AodViews.recordSpeed({ type: 'download', sizeLabel: sizeKey.toUpperCase(), sizeBytes: received, durationMs: Math.round(dur * 1000), mbps, peakMbps: Math.max(mbps, ...this.downSeries.slice(-10)), source: 'LIVE' });
+            }
 
             $('speed-fill').style.width = '100%';
             $('speed-pct-text').textContent = '100%';
@@ -2165,7 +2539,7 @@
           const t0 = performance.now();
           let lastSample = 0;
 
-          xhr.open('POST', `/api/speedtest/upload?_=${Date.now()}`, true);
+          xhr.open('POST', apiUrl(`/api/speedtest/upload?_=${Date.now()}`), true);
           xhr.setRequestHeader('Content-Type', 'application/octet-stream');
 
           xhr.upload.onprogress = (ev) => {
@@ -2210,6 +2584,9 @@
               this.upSeries.push(mbps);
               if (this.upSeries.length > 60) this.upSeries.shift();
               this.speedHistory.push({ ts: Date.now(), type: 'upload', size: sizeKey, mbps, durationSec: Number(dur.toFixed(2)) });
+              if (window.AodViews) {
+                AodViews.recordSpeed({ type: 'upload', sizeLabel: sizeKey.toUpperCase(), sizeBytes: total, durationMs: Math.round(dur * 1000), mbps, peakMbps: Math.max(mbps, ...this.upSeries.slice(-10)), source: 'LIVE' });
+              }
 
               $('speed-fill').style.width = '100%';
               $('speed-pct-text').textContent = '100%';
@@ -2785,8 +3162,12 @@
         if (Telemetry.logVersion === lastRenderedLogVersion) return;
         lastRenderedLogVersion = Telemetry.logVersion;
         const container = $('log-stream');
+        const q = ($('log-search-input') ? $('log-search-input').value : '').trim().toLowerCase();
+        const pinnedOnly = Boolean($('log-pinned-only') && $('log-pinned-only').checked);
 
         const filtered = Telemetry.logs.filter((item) => {
+          if (pinnedOnly && !item.pinned) return false;
+          if (q && !(item.message.toLowerCase().includes(q) || item.proto.toLowerCase().includes(q) || String(item.size).toLowerCase().includes(q))) return false;
           const f = Telemetry.logFilter;
           if (f === 'ALL') return true;
           if (f === 'WARN') return item.proto === 'WARN' || item.proto === 'ERR';
@@ -2795,9 +3176,9 @@
         });
 
         const frag = document.createDocumentFragment();
-        filtered.slice(0, 45).forEach((item) => {
+        filtered.slice(0, 80).forEach((item) => {
           const row = document.createElement('div');
-          row.className = 'log-row';
+          row.className = 'log-row' + (item.pinned ? ' is-pinned' : '');
           row.dataset.proto = item.proto;
 
           const t = document.createElement('span');
@@ -2814,7 +3195,18 @@
 
           const s = document.createElement('span');
           s.className = 'log-size';
-          s.textContent = item.size;
+          const pinBtn = document.createElement('button');
+          pinBtn.type = 'button';
+          pinBtn.className = 'log-row-btn';
+          pinBtn.title = item.pinned ? 'Unpin event' : 'Pin event';
+          pinBtn.textContent = item.pinned ? '★' : '☆';
+          pinBtn.addEventListener('click', () => {
+            item.pinned = !item.pinned;
+            Telemetry.logVersion += 1;
+            renderLogs();
+          });
+          s.textContent = item.size + ' ';
+          s.appendChild(pinBtn);
 
           row.appendChild(t);
           row.appendChild(p);
@@ -2980,6 +3372,7 @@
         renderLogs();
         Viz.drawWave(snap);
         if (Viz.rafId === null) Viz.drawTopology();
+        if (window.AodViews) AodViews.renderHudExtras();
       }
 
       /* ========================================================================
@@ -3109,6 +3502,46 @@
           Telemetry.logVersion += 1;
           renderLogs();
         });
+        if ($('btn-log-export')) {
+          $('btn-log-export').addEventListener('click', () => {
+            const text = Telemetry.logs.map((l) => `[${l.time}] [${l.proto}] ${l.message} ${l.size}`).join('\n');
+            if (window.AodEngines) AodEngines.ReportEngine.downloadText('aod-logs.txt', text || 'No logs', 'text/plain;charset=utf-8');
+          });
+        }
+        if ($('log-search-input')) {
+          $('log-search-input').addEventListener('input', () => { Telemetry.logVersion += 1; renderLogs(); });
+        }
+        if ($('log-pinned-only')) {
+          $('log-pinned-only').addEventListener('change', () => { Telemetry.logVersion += 1; renderLogs(); });
+        }
+        $('btn-data-warn-cancel').addEventListener('click', () => {
+          pendingLargeTest = null;
+          $('data-warn-modal').hidden = true;
+        });
+        $('btn-data-warn-proceed').addEventListener('click', () => {
+          $('data-warn-modal').hidden = true;
+          const fn = pendingLargeTest;
+          pendingLargeTest = null;
+          if (fn) fn();
+        });
+        const dlOrig = $('btn-run-dl');
+        const ulOrig = $('btn-run-ul');
+        if (dlOrig) {
+          dlOrig.addEventListener('click', (e) => {
+            if (!Telemetry.dlAbort && (SIZE_BYTES[$('speed-size').value] || 0) >= 5 * 1024 * 1024) {
+              e.stopImmediatePropagation();
+              confirmDataUsage($('speed-size').value, 'download', () => Telemetry.runDownloadTest());
+            }
+          }, true);
+        }
+        if (ulOrig) {
+          ulOrig.addEventListener('click', (e) => {
+            if (!Telemetry.ulXhr && (SIZE_BYTES[$('speed-size').value] || 0) >= 5 * 1024 * 1024) {
+              e.stopImmediatePropagation();
+              confirmDataUsage($('speed-size').value, 'upload', () => Telemetry.runUploadTest());
+            }
+          }, true);
+        }
 
         $('btn-toggle-env').addEventListener('click', (e) => {
           const body = $('env-collapsible-body');
@@ -3116,25 +3549,6 @@
           e.currentTarget.setAttribute('aria-expanded', String(!expanded));
           e.currentTarget.textContent = expanded ? 'EXPAND' : 'COLLAPSE';
           body.hidden = expanded;
-        });
-
-        document.querySelectorAll('.rail-btn').forEach((btn) => {
-          btn.addEventListener('click', () => {
-            document.querySelectorAll('.rail-btn').forEach((b) => b.classList.remove('is-active'));
-            btn.classList.add('is-active');
-            const target = $(btn.dataset.scrollTarget);
-            if (target) target.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-          });
-        });
-
-        document.querySelectorAll('[data-mobile-nav]').forEach((btn) => {
-          btn.addEventListener('click', () => {
-            document.querySelectorAll('[data-mobile-nav]').forEach((b) => b.classList.remove('is-active'));
-            btn.classList.add('is-active');
-            $('hud-grid').dataset.mobileTab = btn.dataset.mobileNav;
-            Viz.drawWave(Telemetry.getSnapshot());
-            Viz.syncLoop();
-          });
         });
 
         const drawer = $('sim-drawer');
@@ -3163,6 +3577,11 @@
             }
             if (!iosModal.hidden) {
               iosModal.hidden = true;
+            }
+            const warnModal = $('data-warn-modal');
+            if (warnModal && !warnModal.hidden) {
+              warnModal.hidden = true;
+              pendingLargeTest = null;
             }
             return;
           }
@@ -3305,6 +3724,16 @@
           Telemetry.pushLog('WARN', 'Offline cache and stored history cleared.', 'CACHE');
           renderLogs();
         });
+
+        if (window.AodViews) {
+          AodViews.init({
+            getSnapshot: () => Telemetry.getSnapshot(),
+            pushLog: (p, m, s) => { Telemetry.pushLog(p, m, s); renderLogs(); },
+            onReturnHud: () => { Viz.drawWave(Telemetry.getSnapshot()); Viz.syncLoop(); },
+          });
+          window.addEventListener('online', () => AodViews.recordConnectionChange(true));
+          window.addEventListener('offline', () => AodViews.recordConnectionChange(false));
+        }
 
         bootRuntime();
       });

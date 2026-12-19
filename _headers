@@ -1,21 +1,18 @@
 /*
-  X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
-  X-XSS-Protection: 1; mode=block
   Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
   X-Robots-Tag: noindex, nofollow, noai
 
-User-Agent: *
-Disallow: /
+/sw.js
+  Cache-Control: no-cache, no-store, must-revalidate
 
-User-Agent: GPTBot
-Disallow: /
+/service-worker.js
+  Cache-Control: no-cache, no-store, must-revalidate
 
-User-Agent: CCBot
-Disallow: /
+/wasm/*.wasm
+  Content-Type: application/wasm
+  Cache-Control: public, max-age=31536000, immutable
 
-User-Agent: Googlebot
-Disallow: /
-
-User-Agent: bingbot
-Disallow: /
+/manifest.webmanifest
+  Content-Type: application/manifest+json; charset=utf-8

@@ -5,6 +5,18 @@ import path from 'path';
 import zlib from 'zlib';
 import { performance } from 'perf_hooks';
 import { fileURLToPath } from 'url';
+import {
+  PING_TARGETS,
+  DOH_ENDPOINTS,
+  SPEED_SIZES,
+  MAX_UPLOAD_BYTES,
+  MAX_HTTP_CHECK_REDIRECTS,
+  allowRate,
+  clampTimeout,
+  isPrivateOrLoopbackIp,
+  validatePublicHttpsUrl,
+  validateDomainName,
+} from './netlify/functions/_shared.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -16,68 +28,13 @@ app.set('trust proxy', true);
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = '0.0.0.0';
 
-// Explicit allowlist of public, reliable probe targets to prevent SSRF.
-const PING_TARGETS = new Map([
-  ['echo', { label: 'This Server (RTT)', url: null, mode: 'echo' }],
-  ['8.8.8.8', { label: '8.8.8.8 (Google DNS)', url: 'https://dns.google/', mode: 'server' }],
-  ['1.1.1.1', { label: '1.1.1.1 (Cloudflare)', url: 'https://one.one.one.one/', mode: 'server' }],
-  ['gstatic', { label: 'gstatic.com (204)', url: 'https://www.gstatic.com/generate_204', mode: 'server' }],
-  ['example.com', { label: 'example.com', url: 'https://example.com/', mode: 'server' }],
-]);
-
-const SPEED_SIZES = new Map([
-  ['1mb', 1 * 1024 * 1024],
-  ['5mb', 5 * 1024 * 1024],
-  ['10mb', 10 * 1024 * 1024],
-]);
-const MAX_UPLOAD_BYTES = 12 * 1024 * 1024;
-
 // Pre-generated incompressible 64KB chunk reused for streaming download tests.
 const CHUNK_SIZE = 64 * 1024;
 const RANDOM_CHUNK = crypto.randomBytes(CHUNK_SIZE);
 
-// Lightweight in-memory sliding-window rate limiter per client IP.
-const rateBuckets = new Map();
-function allowRate(key, limit, windowMs) {
-  const now = Date.now();
-  const entry = rateBuckets.get(key);
-  if (!entry || now >= entry.resetAt) {
-    rateBuckets.set(key, { count: 1, resetAt: now + windowMs });
-    return true;
-  }
-  if (entry.count >= limit) {
-    return false;
-  }
-  entry.count += 1;
-  return true;
-}
-
-// Periodically prune expired rate-limit entries.
-const pruneTimer = setInterval(() => {
-  const now = Date.now();
-  for (const [key, entry] of rateBuckets) {
-    if (now >= entry.resetAt) rateBuckets.delete(key);
-  }
-}, 60_000);
-pruneTimer.unref();
-
 function getClientIp(req) {
   const raw = req.ip || req.socket?.remoteAddress || '';
   return raw.replace(/^::ffff:/, '').trim();
-}
-
-function isPrivateOrLoopbackIp(ip) {
-  if (!ip) return true;
-  if (ip === '::1' || ip === '127.0.0.1' || ip.startsWith('127.')) return true;
-  if (ip.startsWith('10.') || ip.startsWith('192.168.')) return true;
-  if (ip.startsWith('169.254.')) return true;
-  const match172 = ip.match(/^172\.(\d+)\./);
-  if (match172) {
-    const second = Number(match172[1]);
-    if (second >= 16 && second <= 31) return true;
-  }
-  if (/^(fc|fd|fe80):/i.test(ip)) return true;
-  return false;
 }
 
 app.use((req, res, next) => {
@@ -103,17 +60,22 @@ app.get('/api/connection', (req, res) => {
     ip: ip || null,
     isPrivate: isPrivateOrLoopbackIp(ip),
     serverTime: Date.now(),
+    runtime: 'express',
     targets: Array.from(PING_TARGETS.entries()).map(([id, cfg]) => ({
       id,
       label: cfg.label,
       mode: cfg.mode,
+    })),
+    dohProviders: Array.from(DOH_ENDPOINTS.entries()).map(([id, cfg]) => ({
+      id,
+      label: cfg.label,
     })),
   });
 });
 
 app.get('/api/ping', async (req, res) => {
   const ip = getClientIp(req) || 'unknown';
-  if (!allowRate(`ping:${ip}`, 15, 5000)) {
+  if (!allowRate(`ping:${ip}`, 20, 5000)) {
     return res.status(429).json({ ok: false, error: 'Rate limit exceeded' });
   }
 
@@ -126,10 +88,7 @@ app.get('/api/ping', async (req, res) => {
     });
   }
 
-  const rawTimeout = Number(req.query.timeout);
-  const timeoutMs = Number.isFinite(rawTimeout)
-    ? Math.min(Math.max(Math.round(rawTimeout), 250), 10_000)
-    : 3000;
+  const timeoutMs = clampTimeout(req.query.timeout, 3000, 250, 10_000);
 
   if (targetConfig.mode === 'echo') {
     return res.json({
@@ -137,6 +96,7 @@ app.get('/api/ping', async (req, res) => {
       target: targetKey,
       label: targetConfig.label,
       mode: 'echo',
+      source: 'LIVE',
       status: 200,
       rttMs: 0,
       timestamp: Date.now(),
@@ -175,6 +135,7 @@ app.get('/api/ping', async (req, res) => {
       target: targetKey,
       label: targetConfig.label,
       mode: 'server',
+      source: 'LIVE',
       status: response.status,
       rttMs,
       error: healthy ? null : `HTTP ${response.status}`,
@@ -188,9 +149,195 @@ app.get('/api/ping', async (req, res) => {
       target: targetKey,
       label: targetConfig.label,
       mode: 'server',
+      source: 'LIVE',
       status: null,
       rttMs,
       error: isTimeout ? 'Timeout' : 'Unreachable',
+      timestamp: Date.now(),
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+});
+
+app.get('/api/http-check', async (req, res) => {
+  const ip = getClientIp(req) || 'unknown';
+  if (!allowRate(`http:${ip}`, 10, 10_000)) {
+    return res.status(429).json({ ok: false, error: 'Rate limit exceeded' });
+  }
+
+  const check = validatePublicHttpsUrl(req.query.url);
+  if (!check.ok) {
+    return res.status(400).json({ ok: false, error: check.error });
+  }
+
+  const timeoutMs = clampTimeout(req.query.timeout, 5000, 500, 10_000);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const t0 = performance.now();
+
+  let currentUrl = check.url;
+  let redirects = 0;
+
+  try {
+    let response;
+    while (redirects <= MAX_HTTP_CHECK_REDIRECTS) {
+      response = await fetch(currentUrl, {
+        method: 'HEAD',
+        redirect: 'manual',
+        cache: 'no-store',
+        signal: controller.signal,
+      });
+      if (response.status === 405) {
+        response = await fetch(currentUrl, {
+          method: 'GET',
+          redirect: 'manual',
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+        if (response.body) await response.body.cancel().catch(() => {});
+      }
+      if (response.status >= 300 && response.status < 400) {
+        const loc = response.headers.get('location');
+        if (!loc) break;
+        const resolved = new URL(loc, currentUrl).toString();
+        const nextCheck = validatePublicHttpsUrl(resolved);
+        if (!nextCheck.ok) {
+          return res.json({
+            ok: false,
+            source: 'LIVE',
+            status: response.status,
+            finalUrl: currentUrl,
+            redirectCount: redirects,
+            totalMs: Math.round(performance.now() - t0),
+            error: `Blocked redirect: ${nextCheck.error}`,
+            timestamp: Date.now(),
+          });
+        }
+        currentUrl = nextCheck.url;
+        redirects += 1;
+        continue;
+      }
+      break;
+    }
+
+    const totalMs = Math.max(1, Math.round(performance.now() - t0));
+    const cl = Number(response.headers.get('content-length'));
+    return res.json({
+      ok: response.status >= 200 && response.status < 400,
+      source: 'LIVE',
+      status: response.status,
+      finalUrl: currentUrl,
+      redirectCount: redirects,
+      ttfbMs: totalMs,
+      totalMs,
+      sizeBytes: Number.isFinite(cl) ? cl : null,
+      https: currentUrl.startsWith('https://'),
+      cacheStatus: response.headers.get('cf-cache-status') || response.headers.get('x-cache') || response.headers.get('cache-control') || 'Not reported',
+      contentType: response.headers.get('content-type') || 'Unknown',
+      server: response.headers.get('server') || 'Hidden',
+      error: response.status >= 400 ? `HTTP ${response.status}` : null,
+      timestamp: Date.now(),
+    });
+  } catch (err) {
+    const isTimeout = err && err.name === 'AbortError';
+    return res.json({
+      ok: false,
+      source: 'LIVE',
+      status: null,
+      finalUrl: currentUrl,
+      redirectCount: redirects,
+      totalMs: Math.max(1, Math.round(performance.now() - t0)),
+      error: isTimeout ? 'Timeout' : 'Network or TLS failure',
+      timestamp: Date.now(),
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+});
+
+app.get('/api/dns-check', async (req, res) => {
+  const ip = getClientIp(req) || 'unknown';
+  if (!allowRate(`dns:${ip}`, 15, 10_000)) {
+    return res.status(429).json({ ok: false, error: 'Rate limit exceeded' });
+  }
+
+  const providerKey = String(req.query.provider ?? 'cloudflare').trim().toLowerCase();
+  const provider = DOH_ENDPOINTS.get(providerKey);
+  if (!provider) {
+    return res.status(400).json({ ok: false, error: 'Unsupported DoH provider. Use cloudflare, google, or quad9.' });
+  }
+
+  const domainCheck = validateDomainName(req.query.name ?? 'example.com');
+  if (!domainCheck.ok) {
+    return res.status(400).json({ ok: false, error: domainCheck.error });
+  }
+
+  const rawType = String(req.query.type ?? 'A').trim().toUpperCase();
+  const rrType = rawType === 'AAAA' ? 'AAAA' : 'A';
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 4000);
+  const t0 = performance.now();
+
+  try {
+    const queryUrl = `${provider.url}?name=${encodeURIComponent(domainCheck.domain)}&type=${encodeURIComponent(rrType)}`;
+    const response = await fetch(queryUrl, {
+      method: 'GET',
+      redirect: 'error',
+      cache: 'no-store',
+      headers: { Accept: 'application/dns-json' },
+      signal: controller.signal,
+    });
+    const latencyMs = Math.max(1, Math.round(performance.now() - t0));
+    if (!response.ok) {
+      return res.json({
+        ok: false,
+        source: 'LIVE',
+        provider: providerKey,
+        providerLabel: provider.label,
+        domain: domainCheck.domain,
+        type: rrType,
+        latencyMs,
+        status: response.status,
+        answers: [],
+        error: `DoH HTTP ${response.status}`,
+        timestamp: Date.now(),
+      });
+    }
+    const data = await response.json();
+    const answers = Array.isArray(data.Answer)
+      ? data.Answer.slice(0, 12).map((a) => ({
+          data: String(a.data || ''),
+          ttl: Number(a.TTL) || 0,
+          type: Number(a.type) || 0,
+        }))
+      : [];
+    return res.json({
+      ok: data.Status === 0,
+      source: 'LIVE',
+      provider: providerKey,
+      providerLabel: provider.label,
+      domain: domainCheck.domain,
+      type: rrType,
+      latencyMs,
+      dnsStatus: Number(data.Status ?? -1),
+      answers,
+      note: 'HTTPS DoH endpoint measurement (not device system DNS).',
+      error: data.Status === 0 ? null : `DNS status code ${data.Status}`,
+      timestamp: Date.now(),
+    });
+  } catch (err) {
+    const isTimeout = err && err.name === 'AbortError';
+    return res.json({
+      ok: false,
+      source: 'LIVE',
+      provider: providerKey,
+      providerLabel: provider.label,
+      domain: domainCheck.domain,
+      type: rrType,
+      latencyMs: Math.max(1, Math.round(performance.now() - t0)),
+      answers: [],
+      error: isTimeout ? 'DoH timeout' : 'DoH unreachable',
       timestamp: Date.now(),
     });
   } finally {
@@ -207,7 +354,7 @@ app.get('/api/speedtest/download', (req, res) => {
   const sizeKey = String(req.query.size ?? '1mb').trim().toLowerCase();
   const totalBytes = SPEED_SIZES.get(sizeKey);
   if (!totalBytes) {
-    return res.status(400).json({ ok: false, error: 'Invalid size. Use 1mb, 5mb, or 10mb.' });
+    return res.status(400).json({ ok: false, error: 'Invalid size. Use 512kb, 1mb, 5mb, or 10mb.' });
   }
 
   res.status(200);
@@ -280,6 +427,7 @@ app.post('/api/speedtest/upload', (req, res) => {
       bytes: bytesReceived,
       durationMs: Math.round(elapsedSec * 1000),
       mbps: Number(mbps.toFixed(2)),
+      runtime: 'express',
     });
   });
 
@@ -306,9 +454,12 @@ const PUBLIC_FILES = new Map([
   ['/icon.svg',                      { file: 'icon.svg',                         type: 'image/svg+xml' }],
   ['/robots.txt',                    { file: 'robots.txt',                       type: 'text/plain; charset=utf-8' }],
   ['/css/fonts.css',                 { file: 'css/fonts.css',                    type: 'text/css; charset=utf-8' }],
+  ['/css/aod-modules.css',           { file: 'css/aod-modules.css',              type: 'text/css; charset=utf-8' }],
   ['/fonts/space-grotesk-latin.woff2',  { file: 'fonts/space-grotesk-latin.woff2',  type: 'font/woff2' }],
   ['/fonts/jetbrains-mono-latin.woff2', { file: 'fonts/jetbrains-mono-latin.woff2', type: 'font/woff2' }],
   ['/js/aether-runtime.js',          { file: 'js/aether-runtime.js',             type: 'application/javascript; charset=utf-8' }],
+  ['/js/aod-engines.js',             { file: 'js/aod-engines.js',                type: 'application/javascript; charset=utf-8' }],
+  ['/js/aod-views.js',               { file: 'js/aod-views.js',                  type: 'application/javascript; charset=utf-8' }],
   ['/wasm/aether_core.wasm',         { file: 'wasm/aether_core.wasm',            type: 'application/wasm' }],
   ['/icons/apple-touch-icon.png',    { file: 'icons/apple-touch-icon.png',       type: 'image/png' }],
   ['/icons/pwa-192x192.png',         { file: 'icons/pwa-192x192.png',            type: 'image/png' }],

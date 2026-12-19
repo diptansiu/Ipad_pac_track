@@ -2,15 +2,18 @@
  * AETHER // Offline-First Service Worker (iPadOS / Safari optimized)
  * Bump CACHE_VERSION after any code, asset, or Wasm change.
  */
-const CACHE_VERSION = 'aether-offline-v4';
+const CACHE_VERSION = 'aether-offline-v6';
 const APP_SHELL = [
   '/',
   '/index.html',
   '/manifest.webmanifest',
   '/css/fonts.css',
+  '/css/aod-modules.css?v=6',
   '/fonts/space-grotesk-latin.woff2',
   '/fonts/jetbrains-mono-latin.woff2',
-  '/js/aether-runtime.js',
+  '/js/aether-runtime.js?v=6',
+  '/js/aod-engines.js?v=6',
+  '/js/aod-views.js?v=6',
   '/wasm/aether_core.wasm',
   '/icon.svg',
   '/icons/apple-touch-icon.png',
@@ -122,8 +125,8 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  // Always bypass live diagnostic API routes
-  if (url.pathname.startsWith('/api/')) return;
+  // Always bypass live diagnostic API routes and Netlify Functions
+  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/.netlify/functions/')) return;
 
   // Network-first with cache fallback for HTML navigation
   if (req.mode === 'navigate' || url.pathname === '/' || url.pathname.endsWith('.html')) {
@@ -145,7 +148,27 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Cache-first strategy for Wasm, JS, CSS, local fonts, manifest, and icons
+  // Network-first with cache fallback for mutable JS/CSS so runtime modules never skew across upgrades
+  if (url.pathname.endsWith('.js') || url.pathname.endsWith('.css')) {
+    event.respondWith(
+      fetch(req)
+        .then((res) => {
+          if (res && res.status === 200) {
+            const clone = res.clone();
+            caches.open(CACHE_VERSION).then((c) => c.put(req, clone));
+          }
+          return res;
+        })
+        .catch(async () => {
+          const cached = await caches.match(req);
+          if (cached) return cached;
+          return new Response('Offline', { status: 503, statusText: 'Offline' });
+        })
+    );
+    return;
+  }
+
+  // Cache-first strategy for immutable Wasm, local fonts, manifest, and icons
   event.respondWith(
     caches.match(req).then((cached) => {
       if (cached) return cached;

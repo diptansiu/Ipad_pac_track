@@ -9,7 +9,7 @@
     "start": "node server.js",
     "build": "echo 'Offline-first Wasm bundle ready (run npm run build:wasm to recompile from Rust)'",
     "build:wasm": "bash build-wasm.sh",
-    "lint": "node --check server.js && node --check sw.js && node --check js/aether-runtime.js"
+    "lint": "node --check server.js && node --check sw.js && node --check js/aether-runtime.js && node --check js/aod-engines.js && node --check js/aod-views.js && node --check netlify/functions/_shared.js && node --check netlify/functions/connection.js && node --check netlify/functions/ping.js && node --check netlify/functions/speed-download.js && node --check netlify/functions/speed-upload.js && node --check netlify/functions/http-check.js && node --check netlify/functions/dns-check.js"
   },
   "dependencies": {
     "express": "^4.21.2"
